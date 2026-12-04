@@ -19,6 +19,26 @@ export interface ResolutionOptions {
   scaleMode: ScaleMode
   /** 有可用 GPU 编码器时默认 true */
   useGpu: boolean
+  /** 输出最大体积（MB）；改分辨率后若超限则继续压缩。0/undefined 表示不限制 */
+  maxSizeMB?: number
+}
+
+export interface CompressOptions {
+  inputPath: string
+  outputPath: string
+  /** 目标最大体积（MB）；与 crf 二选一，优先 maxSizeMB */
+  maxSizeMB?: number
+  /** 质量模式 CRF，默认 28；仅在未设 maxSizeMB 时生效 */
+  crf?: number
+  useGpu: boolean
+}
+
+export interface CompressResult {
+  outputPath: string
+  sizeBefore: number
+  sizeAfter: number
+  compressed: boolean
+  encoder: string
 }
 
 export interface GpuCapabilities {
@@ -49,6 +69,9 @@ export interface BatchItemResult {
   error?: string
   md5Before?: string
   md5After?: string
+  sizeBefore?: number
+  sizeAfter?: number
+  compressed?: boolean
 }
 
 export interface BatchResult {

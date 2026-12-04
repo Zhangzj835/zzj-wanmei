@@ -160,11 +160,23 @@ export async function detectGpuCapabilities(force = false): Promise<GpuCapabilit
   return cached
 }
 
+export interface EncodeArgOptions {
+  /** 目标视频码率（kbps）；设定后走码率模式，用于体积控制 */
+  videoBitrateKbps?: number
+  /** CRF/CQ 质量，默认 23 */
+  quality?: number
+}
+
 /** 生成视频编码参数（不含输入输出路径） */
 export function buildVideoEncodeArgs(
   useGpu: boolean,
-  caps: GpuCapabilities
+  caps: GpuCapabilities,
+  options: EncodeArgOptions = {}
 ): { preInput: string[]; postInput: string[]; encoderLabel: string } {
+  const quality = options.quality ?? 23
+  const br = options.videoBitrateKbps
+  const brStr = br ? `${Math.max(80, Math.round(br))}k` : null
+
   if (useGpu && caps.preferredEncoder) {
     const preInput: string[] = []
     if (caps.preferredHwaccel) {
@@ -175,44 +187,41 @@ export function buildVideoEncodeArgs(
       case 'h264_nvenc':
         return {
           preInput,
-          postInput: [
-            '-c:v',
-            'h264_nvenc',
-            '-preset',
-            'p4',
-            '-rc',
-            'vbr',
-            '-cq',
-            '23',
-            '-b:v',
-            '0'
-          ],
-          encoderLabel: 'h264_nvenc (GPU)'
+          postInput: brStr
+            ? ['-c:v', 'h264_nvenc', '-preset', 'p4', '-rc', 'vbr', '-b:v', brStr, '-maxrate', brStr, '-bufsize', `${Math.round(Number(br) * 2)}k`]
+            : ['-c:v', 'h264_nvenc', '-preset', 'p4', '-rc', 'vbr', '-cq', String(quality), '-b:v', '0'],
+          encoderLabel: brStr ? `h264_nvenc ${brStr}` : 'h264_nvenc (GPU)'
         }
       case 'h264_qsv':
         return {
           preInput,
-          postInput: ['-c:v', 'h264_qsv', '-global_quality', '23'],
-          encoderLabel: 'h264_qsv (GPU)'
+          postInput: brStr
+            ? ['-c:v', 'h264_qsv', '-b:v', brStr, '-maxrate', brStr]
+            : ['-c:v', 'h264_qsv', '-global_quality', String(quality)],
+          encoderLabel: brStr ? `h264_qsv ${brStr}` : 'h264_qsv (GPU)'
         }
       case 'h264_amf':
         return {
           preInput,
-          postInput: ['-c:v', 'h264_amf', '-quality', 'balanced', '-rc', 'cqp', '-qp_i', '23', '-qp_p', '23'],
-          encoderLabel: 'h264_amf (GPU)'
+          postInput: brStr
+            ? ['-c:v', 'h264_amf', '-quality', 'balanced', '-rc', 'vbr_latency', '-b:v', brStr]
+            : ['-c:v', 'h264_amf', '-quality', 'balanced', '-rc', 'cqp', '-qp_i', String(quality), '-qp_p', String(quality)],
+          encoderLabel: brStr ? `h264_amf ${brStr}` : 'h264_amf (GPU)'
         }
       case 'h264_videotoolbox':
         return {
           preInput,
-          postInput: ['-c:v', 'h264_videotoolbox', '-b:v', '5M', '-allow_sw', '1'],
-          encoderLabel: 'h264_videotoolbox (GPU)'
+          postInput: ['-c:v', 'h264_videotoolbox', '-b:v', brStr || '5M', '-allow_sw', '1'],
+          encoderLabel: brStr ? `h264_videotoolbox ${brStr}` : 'h264_videotoolbox (GPU)'
         }
     }
   }
 
   return {
     preInput: [],
-    postInput: ['-c:v', 'libx264', '-crf', '23', '-preset', 'medium'],
-    encoderLabel: 'libx264 (CPU)'
+    postInput: brStr
+      ? ['-c:v', 'libx264', '-b:v', brStr, '-maxrate', brStr, '-bufsize', `${Math.round(Number(br) * 2)}k`, '-preset', 'medium']
+      : ['-c:v', 'libx264', '-crf', String(quality), '-preset', 'medium'],
+    encoderLabel: brStr ? `libx264 ${brStr}` : `libx264 crf${quality}`
   }
 }

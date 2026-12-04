@@ -31,7 +31,7 @@ npm run dev
 | `npm run build:win` | 打包 Windows 安装包（输出 `release/万媒 Setup 0.1.0.exe`） |
 | `npm run build:mac` | 打包 macOS dmg |
 
-> Windows 打包已设置 `signAndEditExecutable: false`，避免未开启「开发人员模式」时因创建符号链接失败。本地开发未配置代码签名。
+> Windows 打包已设置 `signAndEditExecutable: false`，避免未开启「开发人员模式」时因创建符号链接失败。本地开发未配置代码签名。NSIS 安装包支持选择安装目录（非一键安装）。
 | `npm run ffmpeg:fetch` | 拉取内置 FFmpeg |
 
 ## 登录预留

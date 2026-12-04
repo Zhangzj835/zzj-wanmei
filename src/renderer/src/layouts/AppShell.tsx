@@ -6,6 +6,7 @@ import './AppShell.css'
 const navItems = [
   { to: '/', label: '总览', end: true },
   { to: '/video/resolution', label: '改分辨率' },
+  { to: '/video/compress', label: '视频压缩' },
   { to: '/video/clone', label: '克隆视频' },
   { to: '/image', label: '图片（即将推出）', disabled: false },
   { to: '/audio', label: '音频（即将推出）', disabled: false }
@@ -31,7 +32,7 @@ export function AppShell(): React.JSX.Element {
 
         <nav className="shell__nav">
           <p className="shell__section">视频</p>
-          {navItems.slice(0, 3).map((item) => (
+          {navItems.slice(0, 4).map((item) => (
             <NavLink
               key={item.to}
               to={item.to}
@@ -44,7 +45,7 @@ export function AppShell(): React.JSX.Element {
             </NavLink>
           ))}
           <p className="shell__section">更多</p>
-          {navItems.slice(3).map((item) => (
+          {navItems.slice(4).map((item) => (
             <NavLink
               key={item.to}
               to={item.to}

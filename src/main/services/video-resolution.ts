@@ -1,42 +1,17 @@
 import { basename, dirname, extname, join } from 'path'
 import { createHash } from 'crypto'
 import { createReadStream, existsSync, unlinkSync, statSync } from 'fs'
-import type { ResolutionOptions, ScaleMode, VideoInfo } from '../../shared/types'
-import {
-  parseFfmpegTimeProgress,
-  runFfmpeg,
-  runFfprobeJson
-} from './ffmpeg'
+import type { ResolutionOptions, ScaleMode } from '../../shared/types'
+import { parseFfmpegTimeProgress, runFfmpeg } from './ffmpeg'
 import { buildVideoEncodeArgs, detectGpuCapabilities } from './gpu'
+import { ensureMaxFileSize } from './video-compress'
+import { probeVideo } from './video-probe'
+
+export { probeVideo }
 
 function even(n: number): number {
   const v = Math.max(2, Math.round(n))
   return v % 2 === 0 ? v : v + 1
-}
-
-export async function probeVideo(inputPath: string): Promise<VideoInfo> {
-  const data = await runFfprobeJson(inputPath)
-  const streams = (data.streams as Array<Record<string, unknown>>) || []
-  const format = (data.format as Record<string, unknown>) || {}
-  const video = streams.find((s) => s.codec_type === 'video')
-  if (!video) throw new Error('未检测到视频流')
-
-  const width = Number(video.width) || 0
-  const height = Number(video.height) || 0
-  const duration = Number(format.duration) || Number(video.duration) || 0
-  const codec = String(video.codec_name || 'unknown')
-  const formatName = String(format.format_name || extname(inputPath).slice(1) || 'unknown')
-  const size = Number(format.size) || statSync(inputPath).size
-
-  return {
-    path: inputPath,
-    width,
-    height,
-    duration,
-    codec,
-    format: formatName,
-    size
-  }
 }
 
 export function defaultResolutionOutputPath(
@@ -112,7 +87,14 @@ export async function changeResolution(
   options: ResolutionOptions,
   onProgress: (percent: number) => void,
   signal?: AbortSignal
-): Promise<{ outputPath: string; width: number; height: number; encoder: string }> {
+): Promise<{
+  outputPath: string
+  width: number
+  height: number
+  encoder: string
+  sizeAfter: number
+  compressedForSize: boolean
+}> {
   const info = await probeVideo(options.inputPath)
   const target = computeTargetSize(
     info.width,
@@ -123,21 +105,24 @@ export async function changeResolution(
   )
 
   const wantGpu = options.useGpu
-  try {
-    const encoder = await encodeOnce(
+  let encoder = ''
+
+  const runEncode = async (useGpu: boolean): Promise<void> => {
+    encoder = await encodeOnce(
       options.inputPath,
       options.outputPath,
       target,
       info.duration,
-      wantGpu,
-      onProgress,
+      useGpu,
+      (p) => onProgress(Math.min(85, p * 0.85)),
       signal
     )
-    onProgress(100)
-    return { outputPath: options.outputPath, ...target, encoder }
+  }
+
+  try {
+    await runEncode(wantGpu)
   } catch (err) {
     if (signal?.aborted) throw err
-    // GPU 失败时自动回退 CPU
     if (wantGpu) {
       if (existsSync(options.outputPath)) {
         try {
@@ -147,19 +132,37 @@ export async function changeResolution(
         }
       }
       onProgress(0)
-      const encoder = await encodeOnce(
-        options.inputPath,
-        options.outputPath,
-        target,
-        info.duration,
-        false,
-        onProgress,
-        signal
-      )
-      onProgress(100)
-      return { outputPath: options.outputPath, ...target, encoder: `${encoder}（GPU 失败已回退）` }
+      await runEncode(false)
+      encoder = `${encoder}（GPU 失败已回退）`
+    } else {
+      throw err
     }
-    throw err
+  }
+
+  let compressedForSize = false
+  const maxSizeMB = options.maxSizeMB
+  if (maxSizeMB && maxSizeMB > 0) {
+    const ensured = await ensureMaxFileSize(
+      options.outputPath,
+      maxSizeMB,
+      info.duration,
+      wantGpu,
+      (p) => onProgress(Math.min(99, 85 + p * 0.14)),
+      signal
+    )
+    compressedForSize = ensured.compressed
+    if (ensured.encoder) {
+      encoder = `${encoder} → ${ensured.encoder}`
+    }
+  }
+
+  onProgress(100)
+  return {
+    outputPath: options.outputPath,
+    ...target,
+    encoder,
+    sizeAfter: statSync(options.outputPath).size,
+    compressedForSize
   }
 }
 

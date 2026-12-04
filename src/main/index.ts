@@ -9,11 +9,13 @@ import {
   probeVideo
 } from './services/video-resolution'
 import { cloneVideo, defaultCloneOutputPath } from './services/video-clone'
+import { compressVideo, defaultCompressOutputPath } from './services/video-compress'
 import { detectGpuCapabilities } from './services/gpu'
 import type {
   BatchItemResult,
   BatchResult,
   CloneOptions,
+  CompressOptions,
   ResolutionOptions,
   ScaleMode
 } from '../shared/types'
@@ -99,6 +101,10 @@ function registerIpc(): void {
     return defaultCloneOutputPath(inputPath, outputDir)
   })
 
+  ipcMain.handle('video:defaultCompressPath', (_e, inputPath: string, outputDir?: string) => {
+    return defaultCompressOutputPath(inputPath, outputDir)
+  })
+
   ipcMain.handle(
     'video:previewTargetSize',
     async (_e, inputPath: string, width: number, height: number, scaleMode: ScaleMode) => {
@@ -121,6 +127,7 @@ function registerIpc(): void {
         height: number
         scaleMode: ScaleMode
         useGpu: boolean
+        maxSizeMB?: number
       }
     ): Promise<BatchResult> => {
       const taskId = randomUUID()
@@ -152,9 +159,10 @@ function registerIpc(): void {
               width: payload.width,
               height: payload.height,
               scaleMode: payload.scaleMode,
-              useGpu: payload.useGpu
+              useGpu: payload.useGpu,
+              maxSizeMB: payload.maxSizeMB
             }
-            await changeResolution(
+            const result = await changeResolution(
               options,
               (filePercent) => {
                 const overall = ((i + filePercent / 100) / total) * 100
@@ -169,7 +177,130 @@ function registerIpc(): void {
               },
               controller.signal
             )
-            results.push({ inputPath: item.inputPath, outputPath: item.outputPath, ok: true })
+            results.push({
+              inputPath: item.inputPath,
+              outputPath: item.outputPath,
+              ok: true,
+              sizeAfter: result.sizeAfter,
+              compressed: result.compressedForSize
+            })
+          } catch (err) {
+            if (controller.signal.aborted || (err instanceof Error && err.message.includes('取消'))) {
+              throw err
+            }
+            results.push({
+              inputPath: item.inputPath,
+              outputPath: item.outputPath,
+              ok: false,
+              error: err instanceof Error ? err.message : String(err)
+            })
+          }
+        }
+
+        const successCount = results.filter((r) => r.ok).length
+        event.sender.send('task:progress', {
+          taskId,
+          percent: 100,
+          status: 'done',
+          currentIndex: total,
+          total
+        })
+        return {
+          taskId,
+          results,
+          successCount,
+          failCount: total - successCount
+        }
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err)
+        const cancelled = message.includes('取消')
+        event.sender.send('task:progress', {
+          taskId,
+          percent: Math.round((results.length / Math.max(total, 1)) * 100),
+          status: cancelled ? 'cancelled' : 'error',
+          message,
+          currentIndex: results.length,
+          total
+        })
+        if (cancelled) {
+          return {
+            taskId,
+            results,
+            successCount: results.filter((r) => r.ok).length,
+            failCount: total - results.filter((r) => r.ok).length
+          }
+        }
+        throw err
+      } finally {
+        abortControllers.delete(taskId)
+      }
+    }
+  )
+
+  ipcMain.handle(
+    'video:compressBatch',
+    async (
+      event,
+      payload: {
+        items: Array<{ inputPath: string; outputPath: string }>
+        maxSizeMB?: number
+        crf?: number
+        useGpu: boolean
+      }
+    ): Promise<BatchResult> => {
+      const taskId = randomUUID()
+      const controller = new AbortController()
+      abortControllers.set(taskId, controller)
+      const results: BatchItemResult[] = []
+      const total = payload.items.length
+
+      try {
+        for (let i = 0; i < total; i++) {
+          if (controller.signal.aborted) {
+            throw new Error('任务已取消')
+          }
+          const item = payload.items[i]
+          event.sender.send('task:progress', {
+            taskId,
+            percent: Math.round((i / total) * 100),
+            status: 'running',
+            currentIndex: i + 1,
+            total,
+            currentFile: basename(item.inputPath),
+            message: `压缩中 ${i + 1}/${total}`
+          })
+
+          try {
+            const options: CompressOptions = {
+              inputPath: item.inputPath,
+              outputPath: item.outputPath,
+              maxSizeMB: payload.maxSizeMB,
+              crf: payload.crf,
+              useGpu: payload.useGpu
+            }
+            const result = await compressVideo(
+              options,
+              (filePercent) => {
+                const overall = ((i + filePercent / 100) / total) * 100
+                event.sender.send('task:progress', {
+                  taskId,
+                  percent: Math.min(99, Math.round(overall)),
+                  status: 'running',
+                  currentIndex: i + 1,
+                  total,
+                  currentFile: basename(item.inputPath)
+                })
+              },
+              controller.signal
+            )
+            results.push({
+              inputPath: item.inputPath,
+              outputPath: result.outputPath,
+              ok: true,
+              sizeBefore: result.sizeBefore,
+              sizeAfter: result.sizeAfter,
+              compressed: result.compressed
+            })
           } catch (err) {
             if (controller.signal.aborted || (err instanceof Error && err.message.includes('取消'))) {
               throw err

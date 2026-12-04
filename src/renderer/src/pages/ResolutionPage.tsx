@@ -38,6 +38,8 @@ export function ResolutionPage(): React.JSX.Element {
   const [height, setHeight] = useState(1280)
   const [fixedWidth, setFixedWidth] = useState(true)
   const [useGpu, setUseGpu] = useState(true)
+  const [enableMaxSize, setEnableMaxSize] = useState(false)
+  const [maxSizeMB, setMaxSizeMB] = useState(50)
   const [gpu, setGpu] = useState<GpuCapabilities | null>(null)
   const [previewSize, setPreviewSize] = useState<{ width: number; height: number } | null>(null)
   const [running, setRunning] = useState(false)
@@ -169,14 +171,18 @@ export function ResolutionPage(): React.JSX.Element {
         width,
         height,
         scaleMode,
-        useGpu: Boolean(useGpu && gpu?.recommendGpu)
+        useGpu: Boolean(useGpu && gpu?.recommendGpu),
+        maxSizeMB: enableMaxSize && maxSizeMB > 0 ? maxSizeMB : undefined
       })
       setTaskId(batch.taskId)
       setResults(batch.results)
       setProgress(100)
+      const compressedCount = batch.results.filter((r) => r.ok && r.compressed).length
       setMessage({
         type: batch.failCount === 0 ? 'ok' : 'err',
-        text: `完成：成功 ${batch.successCount}，失败 ${batch.failCount}`
+        text: `完成：成功 ${batch.successCount}，失败 ${batch.failCount}${
+          compressedCount ? `，其中 ${compressedCount} 个因超限已二次压缩` : ''
+        }`
       })
     } catch (err) {
       setMessage({ type: 'err', text: err instanceof Error ? err.message : String(err) })
@@ -196,7 +202,7 @@ export function ResolutionPage(): React.JSX.Element {
     <div>
       <PageHeader
         title="修改视频分辨率"
-        description="支持批量选择视频。检测到 GPU 时默认使用硬件编码；默认固定宽度并按原比例计算高度。"
+        description="支持批量。可设置最大体积（MB），改分辨率后若仍超限会自动压缩。"
       />
 
       <section className="panel">
@@ -306,6 +312,30 @@ export function ResolutionPage(): React.JSX.Element {
             : '（当前不可用，将使用 CPU）'}
         </label>
 
+        <label className="checkbox" style={{ marginTop: 10 }}>
+          <input
+            type="checkbox"
+            checked={enableMaxSize}
+            onChange={(e) => setEnableMaxSize(e.target.checked)}
+          />
+          限制输出最大体积
+        </label>
+
+        {enableMaxSize ? (
+          <div className="field" style={{ marginTop: 10, maxWidth: 240 }}>
+            <label htmlFor="res-max-size">最大体积（MB）</label>
+            <input
+              id="res-max-size"
+              type="number"
+              min={1}
+              step={1}
+              value={maxSizeMB}
+              onChange={(e) => setMaxSizeMB(Number(e.target.value))}
+            />
+            <p className="field-hint">改分辨率完成后若仍超过该体积，将按目标码率二次压缩。</p>
+          </div>
+        ) : null}
+
         {previewSize ? (
           <p className="field-hint" style={{ marginTop: 8 }}>
             预览首个视频输出尺寸：{previewSize.width}×{previewSize.height}
@@ -369,7 +399,13 @@ export function ResolutionPage(): React.JSX.Element {
                 <div className="file-list__main">
                   <div className="file-list__name">{baseName(r.inputPath)}</div>
                   <div className="file-list__meta">
-                    {r.ok ? `成功 → ${baseName(r.outputPath || '')}` : `失败：${r.error}`}
+                    {r.ok
+                      ? `成功 → ${baseName(r.outputPath || '')}${
+                          r.sizeAfter
+                            ? ` · ${(r.sizeAfter / (1024 * 1024)).toFixed(2)} MB`
+                            : ''
+                        }${r.compressed ? ' · 已二次压缩' : ''}`
+                      : `失败：${r.error}`}
                   </div>
                 </div>
                 <span className={`tag ${r.ok ? 'tag--ok' : 'tag--err'}`}>{r.ok ? '成功' : '失败'}</span>

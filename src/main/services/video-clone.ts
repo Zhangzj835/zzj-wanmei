@@ -2,7 +2,8 @@ import { appendFileSync, existsSync } from 'fs'
 import { basename, dirname, extname, join } from 'path'
 import { randomUUID } from 'crypto'
 import type { CloneOptions, CloneResult } from '../../shared/types'
-import { fileMd5, probeVideo } from './video-resolution'
+import { fileMd5 } from './video-resolution'
+import { probeVideo } from './video-probe'
 import { parseFfmpegTimeProgress, runFfmpeg } from './ffmpeg'
 
 export function defaultCloneOutputPath(inputPath: string, outputDir?: string): string {

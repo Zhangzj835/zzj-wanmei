@@ -22,6 +22,7 @@ export interface WanmeiAPI {
     outputDir?: string
   ) => Promise<string>
   defaultClonePath: (inputPath: string, outputDir?: string) => Promise<string>
+  defaultCompressPath: (inputPath: string, outputDir?: string) => Promise<string>
   previewTargetSize: (
     inputPath: string,
     width: number,
@@ -33,6 +34,13 @@ export interface WanmeiAPI {
     width: number
     height: number
     scaleMode: ScaleMode
+    useGpu: boolean
+    maxSizeMB?: number
+  }) => Promise<BatchResult>
+  compressBatch: (payload: {
+    items: Array<{ inputPath: string; outputPath: string }>
+    maxSizeMB?: number
+    crf?: number
     useGpu: boolean
   }) => Promise<BatchResult>
   cloneBatch: (payload: {
@@ -57,9 +65,12 @@ const api: WanmeiAPI = {
     ipcRenderer.invoke('video:defaultResolutionPath', inputPath, width, height, outputDir),
   defaultClonePath: (inputPath, outputDir) =>
     ipcRenderer.invoke('video:defaultClonePath', inputPath, outputDir),
+  defaultCompressPath: (inputPath, outputDir) =>
+    ipcRenderer.invoke('video:defaultCompressPath', inputPath, outputDir),
   previewTargetSize: (inputPath, width, height, scaleMode) =>
     ipcRenderer.invoke('video:previewTargetSize', inputPath, width, height, scaleMode),
   changeResolutionBatch: (payload) => ipcRenderer.invoke('video:changeResolutionBatch', payload),
+  compressBatch: (payload) => ipcRenderer.invoke('video:compressBatch', payload),
   cloneBatch: (payload) => ipcRenderer.invoke('video:cloneBatch', payload),
   cancelTask: (taskId) => ipcRenderer.invoke('task:cancel', taskId),
   onTaskProgress: (callback) => {
