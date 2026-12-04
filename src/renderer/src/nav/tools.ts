@@ -76,6 +76,46 @@ export const videoTools: ToolItem[] = [
     desc: '截取单张封面，或按间隔导出多帧缩略图。',
     module: 'video',
     keywords: ['封面', '缩略图', '截图', '帧']
+  },
+  {
+    to: '/video/crop',
+    label: '画面裁剪',
+    title: '画面裁剪',
+    desc: '比例居中或自定义区域裁剪，适配 16:9 / 9:16 等。',
+    module: 'video',
+    keywords: ['裁剪', '比例', 'crop']
+  },
+  {
+    to: '/video/rotate',
+    label: '旋转 / 翻转',
+    title: '视频旋转 / 翻转',
+    desc: '旋转、翻转，并可按元数据摆正竖屏。',
+    module: 'video',
+    keywords: ['旋转', '翻转', '竖屏']
+  },
+  {
+    to: '/video/concat',
+    label: '多段拼接',
+    title: '多段拼接',
+    desc: '按顺序拼接多段视频，失败时自动统一转码。',
+    module: 'video',
+    keywords: ['拼接', '合并', 'concat']
+  },
+  {
+    to: '/video/watermark',
+    label: '视频水印',
+    title: '视频水印',
+    desc: '批量加文字或 Logo 水印：位置、透明度、边距。',
+    module: 'video',
+    keywords: ['水印', 'Logo', '贴图']
+  },
+  {
+    to: '/video/gif',
+    label: '导出 GIF',
+    title: '导出 GIF',
+    desc: '按片段导出无声 GIF 短预览，可调帧率与尺寸。',
+    module: 'video',
+    keywords: ['GIF', '动图', '预览']
   }
 ]
 

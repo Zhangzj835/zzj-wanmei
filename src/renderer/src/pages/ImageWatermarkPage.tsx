@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { PageHeader } from '../components/PageHeader'
 import { ProgressBar } from '../components/ProgressBar'
+import { FileDropZone } from '../components/FileDropZone'
+import { recordBatchHistory } from '../hooks/useRecordHistory'
 import type { BatchItemResult, ImageInfo, WatermarkPosition } from '../../../shared/types'
 import '../styles/components.css'
 
@@ -46,6 +48,12 @@ export function ImageWatermarkPage(): React.JSX.Element {
   const [message, setMessage] = useState<{ type: 'ok' | 'err'; text: string } | null>(null)
 
   useEffect(() => {
+    void window.wanmeiAPI.getUserSettings().then((s) => {
+      if (s.defaultOutputDir) setOutputDir(s.defaultOutputDir)
+    })
+  }, [])
+
+  useEffect(() => {
     return window.wanmeiAPI.onTaskProgress((p) => {
       if (p.status === 'running') setTaskId(p.taskId)
       if (taskId && p.taskId !== taskId && p.status !== 'running') return
@@ -71,17 +79,14 @@ export function ImageWatermarkPage(): React.JSX.Element {
     [files, running, text]
   )
 
-  async function pickInputs(): Promise<void> {
+  async function loadPaths(paths: string[]): Promise<void> {
+    if (!paths.length) return
     setMessage(null)
     setResults([])
-    const paths = await window.wanmeiAPI.openImagesDialog()
-    if (!paths.length) return
-
     const entries: FileEntry[] = []
     for (const path of paths) {
       try {
-        const info = await window.wanmeiAPI.probeImage(path)
-        entries.push({ path, info })
+        entries.push({ path, info: await window.wanmeiAPI.probeImage(path) })
       } catch (err) {
         entries.push({
           path,
@@ -91,6 +96,10 @@ export function ImageWatermarkPage(): React.JSX.Element {
       }
     }
     setFiles(entries)
+  }
+
+  async function pickInputs(): Promise<void> {
+    await loadPaths(await window.wanmeiAPI.openImagesDialog())
   }
 
   function removeFile(path: string): void {
@@ -110,6 +119,7 @@ export function ImageWatermarkPage(): React.JSX.Element {
     setProgressLabel('')
     setMessage(null)
     setResults([])
+    const startedAt = Date.now()
 
     try {
       const items = []
@@ -132,6 +142,12 @@ export function ImageWatermarkPage(): React.JSX.Element {
       setTaskId(batch.taskId)
       setResults(batch.results)
       setProgress(100)
+      await recordBatchHistory({
+        tool: '/image/watermark',
+        label: '文字水印',
+        startedAt,
+        batch
+      })
       setMessage({
         type: batch.failCount === 0 ? 'ok' : 'err',
         text: `完成：成功 ${batch.successCount}，失败 ${batch.failCount}`
@@ -158,15 +174,13 @@ export function ImageWatermarkPage(): React.JSX.Element {
       />
 
       <section className="panel">
-        <div className="field">
-          <label>输入图片（可多选）</label>
-          <div className="field__row">
-            <button type="button" className="btn btn--secondary" onClick={() => void pickInputs()}>
-              选择文件
-            </button>
-            <span className="field-hint">已选 {files.length} 个</span>
-          </div>
-        </div>
+        <FileDropZone
+          label="输入图片（可多选）"
+          count={files.length}
+          disabled={running}
+          onPick={() => void pickInputs()}
+          onPaths={(p: string[]) => void loadPaths(p)}
+        />
 
         {files.length > 0 ? (
           <ul className="file-list" aria-label="待加水印图片">

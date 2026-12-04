@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { PageHeader } from '../components/PageHeader'
 import { ProgressBar } from '../components/ProgressBar'
+import { FileDropZone } from '../components/FileDropZone'
+import { recordBatchHistory } from '../hooks/useRecordHistory'
 import type { BatchItemResult, ImageInfo } from '../../../shared/types'
 import '../styles/components.css'
 
@@ -29,6 +31,12 @@ export function ImageStripExifPage(): React.JSX.Element {
   const [message, setMessage] = useState<{ type: 'ok' | 'err'; text: string } | null>(null)
 
   useEffect(() => {
+    void window.wanmeiAPI.getUserSettings().then((s) => {
+      if (s.defaultOutputDir) setOutputDir(s.defaultOutputDir)
+    })
+  }, [])
+
+  useEffect(() => {
     return window.wanmeiAPI.onTaskProgress((p) => {
       if (p.status === 'running') setTaskId(p.taskId)
       if (taskId && p.taskId !== taskId && p.status !== 'running') return
@@ -51,11 +59,10 @@ export function ImageStripExifPage(): React.JSX.Element {
 
   const canStart = useMemo(() => files.some((f) => f.info) && !running, [files, running])
 
-  async function pickInputs(): Promise<void> {
+  async function loadPaths(paths: string[]): Promise<void> {
+    if (!paths.length) return
     setMessage(null)
     setResults([])
-    const paths = await window.wanmeiAPI.openImagesDialog()
-    if (!paths.length) return
     const entries: FileEntry[] = []
     for (const path of paths) {
       try {
@@ -71,6 +78,10 @@ export function ImageStripExifPage(): React.JSX.Element {
     setFiles(entries)
   }
 
+  async function pickInputs(): Promise<void> {
+    await loadPaths(await window.wanmeiAPI.openImagesDialog())
+  }
+
   async function start(): Promise<void> {
     if (!canStart) return
     const valid = files.filter((f) => f.info)
@@ -79,6 +90,7 @@ export function ImageStripExifPage(): React.JSX.Element {
     setProgressLabel('')
     setMessage(null)
     setResults([])
+    const startedAt = Date.now()
     try {
       const items = []
       for (const file of valid) {
@@ -94,6 +106,12 @@ export function ImageStripExifPage(): React.JSX.Element {
       setTaskId(batch.taskId)
       setResults(batch.results)
       setProgress(100)
+      await recordBatchHistory({
+        tool: '/image/strip-exif',
+        label: '清除 EXIF',
+        startedAt,
+        batch
+      })
       setMessage({
         type: batch.failCount === 0 ? 'ok' : 'err',
         text: `完成：成功 ${batch.successCount}，失败 ${batch.failCount}`
@@ -115,15 +133,13 @@ export function ImageStripExifPage(): React.JSX.Element {
         description="批量清除图片元数据（含 GPS、设备信息等）。会先按 EXIF 方向摆正再写出干净文件。"
       />
       <section className="panel">
-        <div className="field">
-          <label>输入图片（可多选）</label>
-          <div className="field__row">
-            <button type="button" className="btn btn--secondary" onClick={() => void pickInputs()}>
-              选择文件
-            </button>
-            <span className="field-hint">已选 {files.length} 个</span>
-          </div>
-        </div>
+        <FileDropZone
+          label="输入图片（可多选）"
+          count={files.length}
+          disabled={running}
+          onPick={() => void pickInputs()}
+          onPaths={(p: string[]) => void loadPaths(p)}
+        />
 
         {files.length > 0 ? (
           <ul className="file-list" aria-label="待处理图片">

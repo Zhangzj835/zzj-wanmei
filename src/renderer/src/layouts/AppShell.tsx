@@ -70,6 +70,9 @@ export function AppShell(): React.JSX.Element {
         </nav>
 
         <div className="shell__account">
+          <Link to="/settings" className="shell__settings-link" title="本地设置与任务历史">
+            设置
+          </Link>
           <div className="shell__account-name">{session?.displayName ?? '访客'}</div>
           <button type="button" className="shell__account-btn" disabled title="后续版本开放">
             账户登录（预留）

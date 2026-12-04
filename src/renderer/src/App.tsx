@@ -9,6 +9,12 @@ import { RemoveAudioPage } from './pages/RemoveAudioPage'
 import { TrimPage } from './pages/TrimPage'
 import { ConvertPage } from './pages/ConvertPage'
 import { ThumbnailPage } from './pages/ThumbnailPage'
+import { VideoCropPage } from './pages/VideoCropPage'
+import { VideoRotatePage } from './pages/VideoRotatePage'
+import { VideoConcatPage } from './pages/VideoConcatPage'
+import { VideoWatermarkPage } from './pages/VideoWatermarkPage'
+import { VideoGifPage } from './pages/VideoGifPage'
+import { SettingsPage } from './pages/SettingsPage'
 import { ImageConvertPage } from './pages/ImageConvertPage'
 import { ImageCompressPage } from './pages/ImageCompressPage'
 import { ImageRotatePage } from './pages/ImageRotatePage'
@@ -45,6 +51,12 @@ export default function App(): React.JSX.Element {
         <Route path="video/trim" element={<TrimPage />} />
         <Route path="video/convert" element={<ConvertPage />} />
         <Route path="video/thumbnail" element={<ThumbnailPage />} />
+        <Route path="video/crop" element={<VideoCropPage />} />
+        <Route path="video/rotate" element={<VideoRotatePage />} />
+        <Route path="video/concat" element={<VideoConcatPage />} />
+        <Route path="video/watermark" element={<VideoWatermarkPage />} />
+        <Route path="video/gif" element={<VideoGifPage />} />
+        <Route path="settings" element={<SettingsPage />} />
         <Route path="image" element={<Navigate to="/image/convert" replace />} />
         <Route path="image/convert" element={<ImageConvertPage />} />
         <Route path="image/compress" element={<ImageCompressPage />} />

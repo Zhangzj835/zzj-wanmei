@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { PageHeader } from '../components/PageHeader'
 import { ProgressBar } from '../components/ProgressBar'
+import { FileDropZone } from '../components/FileDropZone'
+import { recordBatchHistory } from '../hooks/useRecordHistory'
+import { loadVideoEntries } from '../utils/loadMediaEntries'
 import {
   RESOLUTION_PRESETS,
   type BatchItemResult,
@@ -52,9 +55,13 @@ export function ResolutionPage(): React.JSX.Element {
   const scaleMode: ScaleMode = fixedWidth ? 'fixedWidth' : 'exact'
 
   useEffect(() => {
-    void window.wanmeiAPI.getGpuCapabilities().then((caps) => {
+    void Promise.all([
+      window.wanmeiAPI.getGpuCapabilities(),
+      window.wanmeiAPI.getUserSettings()
+    ]).then(([caps, settings]) => {
       setGpu(caps)
-      setUseGpu(caps.recommendGpu)
+      setUseGpu(Boolean(caps.recommendGpu && settings.preferGpu))
+      if (settings.defaultOutputDir) setOutputDir(settings.defaultOutputDir)
     })
   }, [])
 
@@ -103,26 +110,15 @@ export function ResolutionPage(): React.JSX.Element {
     [files, width, height, fixedWidth, running]
   )
 
-  async function pickInputs(): Promise<void> {
+  async function loadPaths(paths: string[]): Promise<void> {
+    if (!paths.length) return
     setMessage(null)
     setResults([])
-    const paths = await window.wanmeiAPI.openVideosDialog()
-    if (!paths.length) return
+    setFiles(await loadVideoEntries(paths))
+  }
 
-    const entries: FileEntry[] = []
-    for (const path of paths) {
-      try {
-        const info = await window.wanmeiAPI.probeVideo(path)
-        entries.push({ path, info })
-      } catch (err) {
-        entries.push({
-          path,
-          info: null,
-          error: err instanceof Error ? err.message : String(err)
-        })
-      }
-    }
-    setFiles(entries)
+  async function pickInputs(): Promise<void> {
+    await loadPaths(await window.wanmeiAPI.openVideosDialog())
   }
 
   function removeFile(path: string): void {
@@ -147,6 +143,7 @@ export function ResolutionPage(): React.JSX.Element {
     setProgressLabel('')
     setMessage(null)
     setResults([])
+    const startedAt = Date.now()
 
     try {
       const items = []
@@ -177,6 +174,12 @@ export function ResolutionPage(): React.JSX.Element {
       setTaskId(batch.taskId)
       setResults(batch.results)
       setProgress(100)
+      await recordBatchHistory({
+        tool: '/video/resolution',
+        label: '修改分辨率',
+        startedAt,
+        batch
+      })
       const compressedCount = batch.results.filter((r) => r.ok && r.compressed).length
       setMessage({
         type: batch.failCount === 0 ? 'ok' : 'err',
@@ -214,14 +217,14 @@ export function ResolutionPage(): React.JSX.Element {
           <p className="field-hint">正在检测 GPU…</p>
         )}
 
-        <div className="field" style={{ marginTop: 16 }}>
-          <label>输入视频（可多选）</label>
-          <div className="field__row">
-            <button type="button" className="btn btn--secondary" onClick={() => void pickInputs()}>
-              选择文件
-            </button>
-            <span className="field-hint">已选 {files.length} 个</span>
-          </div>
+        <div style={{ marginTop: 16 }}>
+          <FileDropZone
+            label="输入视频（可多选）"
+            count={files.length}
+            disabled={running}
+            onPick={() => void pickInputs()}
+            onPaths={(p) => void loadPaths(p)}
+          />
         </div>
 
         {files.length > 0 ? (

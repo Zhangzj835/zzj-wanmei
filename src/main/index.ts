@@ -24,6 +24,14 @@ import {
   defaultThumbnailOutputPath,
   extractThumbnails
 } from './services/video-thumbnail'
+import { cropVideo, defaultVideoCropOutputPath } from './services/video-crop'
+import { rotateVideo, defaultVideoRotateOutputPath } from './services/video-rotate'
+import { concatVideos, defaultVideoConcatOutputPath } from './services/video-concat'
+import { watermarkVideo, defaultVideoWatermarkOutputPath } from './services/video-watermark'
+import { exportVideoGif, defaultVideoGifOutputPath } from './services/video-gif'
+import { previewVideoFrame } from './services/video-frame-preview'
+import { getUserSettings, setUserSettings } from './services/user-settings'
+import { addTaskHistory, clearTaskHistory, listTaskHistory } from './services/task-history'
 import { cancelBatchTask, runBatchTask } from './services/batch-runner'
 import { detectGpuCapabilities } from './services/gpu'
 import { probeImage } from './services/image-probe'
@@ -92,6 +100,11 @@ import type {
   ImageScaleMode,
   ScaleMode,
   ThumbnailMode,
+  UserSettings,
+  VideoCropMode,
+  VideoCropRatio,
+  VideoRotateAngle,
+  VideoWatermarkKind,
   WatermarkPosition
 } from '../shared/types'
 
@@ -530,6 +543,208 @@ function registerIpc(): void {
       })
     }
   )
+
+  ipcMain.handle('video:defaultCropPath', (_e, inputPath: string, outputDir?: string) => {
+    return defaultVideoCropOutputPath(inputPath, outputDir)
+  })
+
+  ipcMain.handle('video:defaultRotatePath', (_e, inputPath: string, outputDir?: string) => {
+    return defaultVideoRotateOutputPath(inputPath, outputDir)
+  })
+
+  ipcMain.handle('video:defaultConcatPath', (_e, inputPaths: string[], outputDir?: string) => {
+    return defaultVideoConcatOutputPath(inputPaths, outputDir)
+  })
+
+  ipcMain.handle('video:defaultWatermarkPath', (_e, inputPath: string, outputDir?: string) => {
+    return defaultVideoWatermarkOutputPath(inputPath, outputDir)
+  })
+
+  ipcMain.handle('video:defaultGifPath', (_e, inputPath: string, outputDir?: string) => {
+    return defaultVideoGifOutputPath(inputPath, outputDir)
+  })
+
+  ipcMain.handle('video:previewFrame', async (_e, inputPath: string, timeSec: number) => {
+    return previewVideoFrame(inputPath, timeSec)
+  })
+
+  ipcMain.handle(
+    'video:cropBatch',
+    async (
+      event,
+      payload: {
+        items: Array<{ inputPath: string; outputPath: string }>
+        mode: VideoCropMode
+        ratio?: VideoCropRatio
+        left?: number
+        top?: number
+        width?: number
+        height?: number
+      }
+    ) => {
+      return runBatchTask(event, payload.items, '裁剪中', async (item, onProgress, signal) => {
+        const result = await cropVideo(
+          {
+            inputPath: item.inputPath,
+            outputPath: item.outputPath,
+            mode: payload.mode,
+            ratio: payload.ratio,
+            left: payload.left,
+            top: payload.top,
+            width: payload.width,
+            height: payload.height
+          },
+          onProgress,
+          signal
+        )
+        return { outputPath: result.outputPath, sizeAfter: result.sizeAfter }
+      })
+    }
+  )
+
+  ipcMain.handle(
+    'video:rotateBatch',
+    async (
+      event,
+      payload: {
+        items: Array<{ inputPath: string; outputPath: string }>
+        angle: VideoRotateAngle
+        flipHorizontal?: boolean
+        flipVertical?: boolean
+        fixOrientation?: boolean
+      }
+    ) => {
+      return runBatchTask(event, payload.items, '旋转中', async (item, onProgress, signal) => {
+        const result = await rotateVideo(
+          {
+            inputPath: item.inputPath,
+            outputPath: item.outputPath,
+            angle: payload.angle,
+            flipHorizontal: payload.flipHorizontal,
+            flipVertical: payload.flipVertical,
+            fixOrientation: payload.fixOrientation
+          },
+          onProgress,
+          signal
+        )
+        return { outputPath: result.outputPath, sizeAfter: result.sizeAfter }
+      })
+    }
+  )
+
+  ipcMain.handle(
+    'video:concat',
+    async (
+      event,
+      payload: {
+        inputPaths: string[]
+        outputPath: string
+      }
+    ) => {
+      const items = [{ inputPath: payload.inputPaths[0] || '', outputPath: payload.outputPath }]
+      return runBatchTask(event, items, '拼接中', async (item, onProgress, signal) => {
+        const result = await concatVideos(
+          { inputPaths: payload.inputPaths, outputPath: item.outputPath },
+          onProgress,
+          signal
+        )
+        return { outputPath: result.outputPath, sizeAfter: result.sizeAfter }
+      })
+    }
+  )
+
+  ipcMain.handle(
+    'video:watermarkBatch',
+    async (
+      event,
+      payload: {
+        items: Array<{ inputPath: string; outputPath: string }>
+        kind: VideoWatermarkKind
+        text?: string
+        fontSize?: number
+        color?: string
+        imagePath?: string
+        scalePercent?: number
+        position: WatermarkPosition
+        opacity: number
+        margin?: number
+      }
+    ) => {
+      return runBatchTask(event, payload.items, '加水印中', async (item, onProgress, signal) => {
+        const result = await watermarkVideo(
+          {
+            inputPath: item.inputPath,
+            outputPath: item.outputPath,
+            kind: payload.kind,
+            text: payload.text,
+            fontSize: payload.fontSize,
+            color: payload.color,
+            imagePath: payload.imagePath,
+            scalePercent: payload.scalePercent,
+            position: payload.position,
+            opacity: payload.opacity,
+            margin: payload.margin
+          },
+          onProgress,
+          signal
+        )
+        return { outputPath: result.outputPath, sizeAfter: result.sizeAfter }
+      })
+    }
+  )
+
+  ipcMain.handle(
+    'video:gifBatch',
+    async (
+      event,
+      payload: {
+        items: Array<{ inputPath: string; outputPath: string }>
+        startSec: number
+        endSec: number
+        fps?: number
+        maxEdge?: number
+      }
+    ) => {
+      return runBatchTask(event, payload.items, '导出 GIF 中', async (item, onProgress, signal) => {
+        const result = await exportVideoGif(
+          {
+            inputPath: item.inputPath,
+            outputPath: item.outputPath,
+            startSec: payload.startSec,
+            endSec: payload.endSec,
+            fps: payload.fps,
+            maxEdge: payload.maxEdge
+          },
+          onProgress,
+          signal
+        )
+        return { outputPath: result.outputPath, sizeAfter: result.sizeAfter }
+      })
+    }
+  )
+
+  ipcMain.handle('settings:get', () => getUserSettings())
+  ipcMain.handle('settings:set', (_e, partial: Partial<UserSettings>) => setUserSettings(partial))
+  ipcMain.handle('history:list', () => listTaskHistory())
+  ipcMain.handle(
+    'history:add',
+    (
+      _e,
+      entry: {
+        tool: string
+        label: string
+        startedAt: number
+        finishedAt: number
+        successCount: number
+        failCount: number
+        revealPath?: string
+      }
+    ) => addTaskHistory(entry)
+  )
+  ipcMain.handle('history:clear', () => {
+    clearTaskHistory()
+    return true
+  })
 
   ipcMain.handle('image:probe', async (_e, inputPath: string) => {
     return probeImage(inputPath)

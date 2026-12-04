@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { PageHeader } from '../components/PageHeader'
 import { ProgressBar } from '../components/ProgressBar'
+import { FileDropZone } from '../components/FileDropZone'
+import { recordBatchHistory } from '../hooks/useRecordHistory'
 import type { AudioReplaceAlign, BatchItemResult, VideoInfo } from '../../../shared/types'
 import { baseName, formatDuration, formatMB } from './audioUi'
 import '../styles/components.css'
@@ -23,6 +25,12 @@ export function AudioReplaceTrackPage(): React.JSX.Element {
   const [taskId, setTaskId] = useState<string | null>(null)
   const [results, setResults] = useState<BatchItemResult[]>([])
   const [message, setMessage] = useState<{ type: 'ok' | 'err'; text: string } | null>(null)
+
+  useEffect(() => {
+    void window.wanmeiAPI.getUserSettings().then((s) => {
+      if (s.defaultOutputDir) setOutputDir(s.defaultOutputDir)
+    })
+  }, [])
 
   useEffect(() => {
     return window.wanmeiAPI.onTaskProgress((p) => {
@@ -48,6 +56,27 @@ export function AudioReplaceTrackPage(): React.JSX.Element {
     [videos, audioPath, running]
   )
 
+  async function loadVideoPaths(paths: string[]): Promise<void> {
+    if (!paths.length) return
+    const entries: VideoEntry[] = []
+    for (const path of paths) {
+      try {
+        entries.push({ path, info: await window.wanmeiAPI.probeVideo(path) })
+      } catch (err) {
+        entries.push({
+          path,
+          info: null,
+          error: err instanceof Error ? err.message : String(err)
+        })
+      }
+    }
+    setVideos(entries)
+  }
+
+  async function pickVideos(): Promise<void> {
+    await loadVideoPaths(await window.wanmeiAPI.openVideosDialog())
+  }
+
   async function start(): Promise<void> {
     if (!canStart) return
     const valid = videos.filter((v) => v.info)
@@ -55,6 +84,7 @@ export function AudioReplaceTrackPage(): React.JSX.Element {
     setProgress(0)
     setMessage(null)
     setResults([])
+    const startedAt = Date.now()
     try {
       const items = []
       for (const file of valid) {
@@ -74,6 +104,12 @@ export function AudioReplaceTrackPage(): React.JSX.Element {
       setTaskId(batch.taskId)
       setResults(batch.results)
       setProgress(100)
+      await recordBatchHistory({
+        tool: '/audio/replace-track',
+        label: '替换视频音轨',
+        startedAt,
+        batch
+      })
       setMessage({
         type: batch.failCount === 0 ? 'ok' : 'err',
         text: `完成：成功 ${batch.successCount}，失败 ${batch.failCount}`
@@ -95,35 +131,14 @@ export function AudioReplaceTrackPage(): React.JSX.Element {
         description="用一条外部音频替换视频声音，画面尽量流复制。可批量对多个视频使用同一音频。"
       />
       <section className="panel">
-        <div className="field">
-          <label>视频（可多选）</label>
-          <div className="field__row">
-            <button
-              type="button"
-              className="btn btn--secondary"
-              onClick={async () => {
-                const paths = await window.wanmeiAPI.openVideosDialog()
-                if (!paths.length) return
-                const entries: VideoEntry[] = []
-                for (const path of paths) {
-                  try {
-                    entries.push({ path, info: await window.wanmeiAPI.probeVideo(path) })
-                  } catch (err) {
-                    entries.push({
-                      path,
-                      info: null,
-                      error: err instanceof Error ? err.message : String(err)
-                    })
-                  }
-                }
-                setVideos(entries)
-              }}
-            >
-              选择视频
-            </button>
-            <span className="field-hint">已选 {videos.length} 个</span>
-          </div>
-        </div>
+        <FileDropZone
+          label="视频（可多选）"
+          count={videos.length}
+          disabled={running}
+          pickLabel="选择视频"
+          onPick={() => void pickVideos()}
+          onPaths={(p) => void loadVideoPaths(p)}
+        />
         {videos.length > 0 ? (
           <ul className="file-list">
             {videos.map((f) => (

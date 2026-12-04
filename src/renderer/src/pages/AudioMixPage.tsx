@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { PageHeader } from '../components/PageHeader'
 import { ProgressBar } from '../components/ProgressBar'
+import { FileDropZone } from '../components/FileDropZone'
+import { recordBatchHistory } from '../hooks/useRecordHistory'
 import type { AudioFileFormat, BatchItemResult } from '../../../shared/types'
 import {
   type AudioFileEntry,
@@ -29,6 +31,12 @@ export function AudioMixPage(): React.JSX.Element {
   const [message, setMessage] = useState<{ type: 'ok' | 'err'; text: string } | null>(null)
 
   useEffect(() => {
+    void window.wanmeiAPI.getUserSettings().then((s) => {
+      if (s.defaultOutputDir) setOutputDir(s.defaultOutputDir)
+    })
+  }, [])
+
+  useEffect(() => {
     return window.wanmeiAPI.onTaskProgress((p) => {
       if (p.status === 'running') setTaskId(p.taskId)
       if (taskId && p.taskId !== taskId && p.status !== 'running') return
@@ -52,6 +60,22 @@ export function AudioMixPage(): React.JSX.Element {
     [tracks, running]
   )
 
+  async function loadPaths(paths: string[]): Promise<void> {
+    if (!paths.length) return
+    const entries = await loadAudioEntries(paths)
+    setTracks(
+      entries.map((e) => ({
+        ...e,
+        volume: 1,
+        delaySec: 0
+      }))
+    )
+  }
+
+  async function pickInputs(): Promise<void> {
+    await loadPaths(await window.wanmeiAPI.openAudiosDialog())
+  }
+
   async function start(): Promise<void> {
     if (!canStart) return
     const valid = tracks.filter((t) => t.info)
@@ -59,6 +83,7 @@ export function AudioMixPage(): React.JSX.Element {
     setProgress(0)
     setMessage(null)
     setResults([])
+    const startedAt = Date.now()
     try {
       const paths = valid.map((t) => t.path)
       const outputPath = await window.wanmeiAPI.defaultAudioMixPath(
@@ -79,6 +104,12 @@ export function AudioMixPage(): React.JSX.Element {
       setTaskId(batch.taskId)
       setResults(batch.results)
       setProgress(100)
+      await recordBatchHistory({
+        tool: '/audio/mix',
+        label: '多轨混音',
+        startedAt,
+        batch
+      })
       setMessage({
         type: batch.failCount === 0 ? 'ok' : 'err',
         text: `完成：成功 ${batch.successCount}，失败 ${batch.failCount}`
@@ -100,30 +131,13 @@ export function AudioMixPage(): React.JSX.Element {
         description="叠加多段音频，可为每轨设置音量与起始延迟。非时间线 DAW。"
       />
       <section className="panel">
-        <div className="field">
-          <label>音轨（至少 2 个）</label>
-          <div className="field__row">
-            <button
-              type="button"
-              className="btn btn--secondary"
-              onClick={async () => {
-                const paths = await window.wanmeiAPI.openAudiosDialog()
-                if (!paths.length) return
-                const entries = await loadAudioEntries(paths)
-                setTracks(
-                  entries.map((e) => ({
-                    ...e,
-                    volume: 1,
-                    delaySec: 0
-                  }))
-                )
-              }}
-            >
-              选择文件
-            </button>
-            <span className="field-hint">已选 {tracks.length} 个</span>
-          </div>
-        </div>
+        <FileDropZone
+          label="音轨（至少 2 个）"
+          count={tracks.length}
+          disabled={running}
+          onPick={() => void pickInputs()}
+          onPaths={(p) => void loadPaths(p)}
+        />
         {tracks.length > 0 ? (
           <ul className="file-list">
             {tracks.map((t, i) => (

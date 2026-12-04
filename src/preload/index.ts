@@ -24,9 +24,15 @@ import type {
   ImageRotateAngle,
   ImageScaleMode,
   ScaleMode,
+  TaskHistoryEntry,
   TaskProgress,
   ThumbnailMode,
+  UserSettings,
+  VideoCropMode,
+  VideoCropRatio,
   VideoInfo,
+  VideoRotateAngle,
+  VideoWatermarkKind,
   WatermarkPosition
 } from '../shared/types'
 
@@ -167,6 +173,67 @@ export interface WanmeiAPI {
     intervalSec?: number
     imageFormat?: 'jpg' | 'png'
   }) => Promise<BatchResult>
+  defaultVideoCropPath: (inputPath: string, outputDir?: string) => Promise<string>
+  defaultVideoRotatePath: (inputPath: string, outputDir?: string) => Promise<string>
+  defaultVideoConcatPath: (inputPaths: string[], outputDir?: string) => Promise<string>
+  defaultVideoWatermarkPath: (inputPath: string, outputDir?: string) => Promise<string>
+  defaultVideoGifPath: (inputPath: string, outputDir?: string) => Promise<string>
+  previewVideoFrame: (
+    inputPath: string,
+    timeSec: number
+  ) => Promise<{ dataUrl: string; timeSec: number }>
+  videoCropBatch: (payload: {
+    items: Array<{ inputPath: string; outputPath: string }>
+    mode: VideoCropMode
+    ratio?: VideoCropRatio
+    left?: number
+    top?: number
+    width?: number
+    height?: number
+  }) => Promise<BatchResult>
+  videoRotateBatch: (payload: {
+    items: Array<{ inputPath: string; outputPath: string }>
+    angle: VideoRotateAngle
+    flipHorizontal?: boolean
+    flipVertical?: boolean
+    fixOrientation?: boolean
+  }) => Promise<BatchResult>
+  videoConcat: (payload: {
+    inputPaths: string[]
+    outputPath: string
+  }) => Promise<BatchResult>
+  videoWatermarkBatch: (payload: {
+    items: Array<{ inputPath: string; outputPath: string }>
+    kind: VideoWatermarkKind
+    text?: string
+    fontSize?: number
+    color?: string
+    imagePath?: string
+    scalePercent?: number
+    position: WatermarkPosition
+    opacity: number
+    margin?: number
+  }) => Promise<BatchResult>
+  videoGifBatch: (payload: {
+    items: Array<{ inputPath: string; outputPath: string }>
+    startSec: number
+    endSec: number
+    fps?: number
+    maxEdge?: number
+  }) => Promise<BatchResult>
+  getUserSettings: () => Promise<UserSettings>
+  setUserSettings: (partial: Partial<UserSettings>) => Promise<UserSettings>
+  listTaskHistory: () => Promise<TaskHistoryEntry[]>
+  addTaskHistory: (entry: {
+    tool: string
+    label: string
+    startedAt: number
+    finishedAt: number
+    successCount: number
+    failCount: number
+    revealPath?: string
+  }) => Promise<TaskHistoryEntry>
+  clearTaskHistory: () => Promise<boolean>
   imageConvertBatch: (payload: {
     items: Array<{ inputPath: string; outputPath: string }>
     format: ImageFormat
@@ -392,6 +459,28 @@ const api: WanmeiAPI = {
   trimBatch: (payload) => ipcRenderer.invoke('video:trimBatch', payload),
   convertBatch: (payload) => ipcRenderer.invoke('video:convertBatch', payload),
   thumbnailBatch: (payload) => ipcRenderer.invoke('video:thumbnailBatch', payload),
+  defaultVideoCropPath: (inputPath, outputDir) =>
+    ipcRenderer.invoke('video:defaultCropPath', inputPath, outputDir),
+  defaultVideoRotatePath: (inputPath, outputDir) =>
+    ipcRenderer.invoke('video:defaultRotatePath', inputPath, outputDir),
+  defaultVideoConcatPath: (inputPaths, outputDir) =>
+    ipcRenderer.invoke('video:defaultConcatPath', inputPaths, outputDir),
+  defaultVideoWatermarkPath: (inputPath, outputDir) =>
+    ipcRenderer.invoke('video:defaultWatermarkPath', inputPath, outputDir),
+  defaultVideoGifPath: (inputPath, outputDir) =>
+    ipcRenderer.invoke('video:defaultGifPath', inputPath, outputDir),
+  previewVideoFrame: (inputPath, timeSec) =>
+    ipcRenderer.invoke('video:previewFrame', inputPath, timeSec),
+  videoCropBatch: (payload) => ipcRenderer.invoke('video:cropBatch', payload),
+  videoRotateBatch: (payload) => ipcRenderer.invoke('video:rotateBatch', payload),
+  videoConcat: (payload) => ipcRenderer.invoke('video:concat', payload),
+  videoWatermarkBatch: (payload) => ipcRenderer.invoke('video:watermarkBatch', payload),
+  videoGifBatch: (payload) => ipcRenderer.invoke('video:gifBatch', payload),
+  getUserSettings: () => ipcRenderer.invoke('settings:get'),
+  setUserSettings: (partial) => ipcRenderer.invoke('settings:set', partial),
+  listTaskHistory: () => ipcRenderer.invoke('history:list'),
+  addTaskHistory: (entry) => ipcRenderer.invoke('history:add', entry),
+  clearTaskHistory: () => ipcRenderer.invoke('history:clear'),
   imageConvertBatch: (payload) => ipcRenderer.invoke('image:convertBatch', payload),
   imageCompressBatch: (payload) => ipcRenderer.invoke('image:compressBatch', payload),
   imageRotateBatch: (payload) => ipcRenderer.invoke('image:rotateBatch', payload),

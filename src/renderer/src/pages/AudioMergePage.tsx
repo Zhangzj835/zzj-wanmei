@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { PageHeader } from '../components/PageHeader'
 import { ProgressBar } from '../components/ProgressBar'
+import { FileDropZone } from '../components/FileDropZone'
+import { recordBatchHistory } from '../hooks/useRecordHistory'
 import type { AudioFileFormat, BatchItemResult } from '../../../shared/types'
 import {
   type AudioFileEntry,
@@ -22,6 +24,12 @@ export function AudioMergePage(): React.JSX.Element {
   const [taskId, setTaskId] = useState<string | null>(null)
   const [results, setResults] = useState<BatchItemResult[]>([])
   const [message, setMessage] = useState<{ type: 'ok' | 'err'; text: string } | null>(null)
+
+  useEffect(() => {
+    void window.wanmeiAPI.getUserSettings().then((s) => {
+      if (s.defaultOutputDir) setOutputDir(s.defaultOutputDir)
+    })
+  }, [])
 
   useEffect(() => {
     return window.wanmeiAPI.onTaskProgress((p) => {
@@ -57,13 +65,26 @@ export function AudioMergePage(): React.JSX.Element {
     })
   }
 
-  async function start(): Promise<void> {
+  
+  async function loadPaths(paths: string[]): Promise<void> {
+    if (!paths.length) return
+    setMessage(null)
+    setResults([])
+    setFiles(await loadAudioEntries(paths))
+  }
+
+  async function pickInputs(): Promise<void> {
+    await loadPaths(await window.wanmeiAPI.openAudiosDialog())
+  }
+
+async function start(): Promise<void> {
     if (!canStart) return
     const valid = files.filter((f) => f.info).map((f) => f.path)
     setRunning(true)
     setProgress(0)
     setMessage(null)
     setResults([])
+    const startedAt = Date.now()
     try {
       const outputPath = await window.wanmeiAPI.defaultAudioMergePath(
         valid,
@@ -79,6 +100,12 @@ export function AudioMergePage(): React.JSX.Element {
       setTaskId(batch.taskId)
       setResults(batch.results)
       setProgress(100)
+      await recordBatchHistory({
+        tool: '/audio/merge',
+        label: '音频合并',
+        startedAt,
+        batch
+      })
       setMessage({
         type: batch.failCount === 0 ? 'ok' : 'err',
         text: `完成：成功 ${batch.successCount}，失败 ${batch.failCount}`
@@ -97,22 +124,13 @@ export function AudioMergePage(): React.JSX.Element {
     <div>
       <PageHeader title="音频合并" description="按列表顺序拼接多段音频。可上下调整顺序。" />
       <section className="panel">
-        <div className="field">
-          <label>输入音频（至少 2 个）</label>
-          <div className="field__row">
-            <button
-              type="button"
-              className="btn btn--secondary"
-              onClick={async () => {
-                const paths = await window.wanmeiAPI.openAudiosDialog()
-                if (paths.length) setFiles(await loadAudioEntries(paths))
-              }}
-            >
-              选择文件
-            </button>
-            <span className="field-hint">已选 {files.length} 个</span>
-          </div>
-        </div>
+        <FileDropZone
+          label="输入音频（至少 2 个）"
+          count={files.length}
+          disabled={running}
+          onPick={() => void pickInputs()}
+          onPaths={(p: string[]) => void loadPaths(p)}
+        />
         {files.length > 0 ? (
           <ul className="file-list">
             {files.map((f, i) => (

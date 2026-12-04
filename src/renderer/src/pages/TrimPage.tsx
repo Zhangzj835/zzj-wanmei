@@ -1,6 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { PageHeader } from '../components/PageHeader'
 import { ProgressBar } from '../components/ProgressBar'
+import { FileDropZone } from '../components/FileDropZone'
+import { useOutputDir } from '../hooks/useOutputDir'
+import { recordBatchHistory } from '../hooks/useRecordHistory'
+import { baseName, formatDuration, formatMB } from '../utils/filePaths'
 import type { BatchItemResult, VideoInfo } from '../../../shared/types'
 import '../styles/components.css'
 
@@ -10,27 +14,14 @@ interface FileEntry {
   error?: string
 }
 
-function baseName(p: string): string {
-  return p.replace(/^.*[/\\]/, '')
-}
-
-function formatMB(bytes: number): string {
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
-}
-
-function formatDuration(sec: number): string {
-  const s = Math.max(0, Math.floor(sec))
-  const m = Math.floor(s / 60)
-  const r = s % 60
-  return `${m}:${String(r).padStart(2, '0')}`
-}
-
 export function TrimPage(): React.JSX.Element {
   const [files, setFiles] = useState<FileEntry[]>([])
-  const [outputDir, setOutputDir] = useState('')
+  const { outputDir, pickOutputDir, clearOutputDir } = useOutputDir()
   const [startSec, setStartSec] = useState(0)
   const [endSec, setEndSec] = useState(10)
   const [precise, setPrecise] = useState(false)
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null)
+  const [previewLoading, setPreviewLoading] = useState(false)
   const [running, setRunning] = useState(false)
   const [progress, setProgress] = useState(0)
   const [progressLabel, setProgressLabel] = useState('')
@@ -59,6 +50,8 @@ export function TrimPage(): React.JSX.Element {
     })
   }, [taskId])
 
+  const firstValid = useMemo(() => files.find((f) => f.info) || null, [files])
+
   const maxDuration = useMemo(() => {
     const durations = files.filter((f) => f.info).map((f) => f.info!.duration)
     if (!durations.length) return 0
@@ -70,12 +63,36 @@ export function TrimPage(): React.JSX.Element {
     return endSec > startSec && startSec >= 0
   }, [files, running, startSec, endSec])
 
-  async function pickInputs(): Promise<void> {
+  useEffect(() => {
+    if (!firstValid?.path) {
+      setPreviewUrl(null)
+      return
+    }
+    let cancelled = false
+    const timer = window.setTimeout(() => {
+      setPreviewLoading(true)
+      void window.wanmeiAPI
+        .previewVideoFrame(firstValid.path, startSec)
+        .then((r) => {
+          if (!cancelled) setPreviewUrl(r.dataUrl)
+        })
+        .catch(() => {
+          if (!cancelled) setPreviewUrl(null)
+        })
+        .finally(() => {
+          if (!cancelled) setPreviewLoading(false)
+        })
+    }, 280)
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
+  }, [firstValid?.path, startSec])
+
+  async function loadPaths(paths: string[]): Promise<void> {
+    if (!paths.length) return
     setMessage(null)
     setResults([])
-    const paths = await window.wanmeiAPI.openVideosDialog()
-    if (!paths.length) return
-
     const entries: FileEntry[] = []
     for (const path of paths) {
       try {
@@ -104,11 +121,6 @@ export function TrimPage(): React.JSX.Element {
     setFiles((prev) => prev.filter((f) => f.path !== path))
   }
 
-  async function pickOutputDir(): Promise<void> {
-    const dir = await window.wanmeiAPI.openDirectoryDialog()
-    if (dir) setOutputDir(dir)
-  }
-
   async function start(): Promise<void> {
     if (!canStart) return
     const valid = files.filter((f) => f.info)
@@ -117,6 +129,7 @@ export function TrimPage(): React.JSX.Element {
     setProgressLabel('')
     setMessage(null)
     setResults([])
+    const startedAt = Date.now()
 
     try {
       const items = []
@@ -137,6 +150,12 @@ export function TrimPage(): React.JSX.Element {
       setTaskId(batch.taskId)
       setResults(batch.results)
       setProgress(100)
+      await recordBatchHistory({
+        tool: '/video/trim',
+        label: '截取片段',
+        startedAt,
+        batch
+      })
       setMessage({
         type: batch.failCount === 0 ? 'ok' : 'err',
         text: `完成：成功 ${batch.successCount}，失败 ${batch.failCount}`
@@ -159,19 +178,17 @@ export function TrimPage(): React.JSX.Element {
     <div>
       <PageHeader
         title="截取片段"
-        description="按起止时间批量截取视频。默认流复制（快，切点在关键帧）；可开启精确裁切重编码。"
+        description="按起止时间批量截取视频。默认流复制（快，切点在关键帧）；可开启精确裁切重编码。起止处可预览首个视频帧。"
       />
 
       <section className="panel">
-        <div className="field">
-          <label>输入视频（可多选）</label>
-          <div className="field__row">
-            <button type="button" className="btn btn--secondary" onClick={() => void pickInputs()}>
-              选择文件
-            </button>
-            <span className="field-hint">已选 {files.length} 个</span>
-          </div>
-        </div>
+        <FileDropZone
+          label="输入视频（可多选）"
+          count={files.length}
+          disabled={running}
+          onPick={() => void window.wanmeiAPI.openVideosDialog().then((p) => loadPaths(p))}
+          onPaths={(p) => void loadPaths(p)}
+        />
 
         {files.length > 0 ? (
           <ul className="file-list" aria-label="待截取文件">
@@ -198,34 +215,47 @@ export function TrimPage(): React.JSX.Element {
           </ul>
         ) : null}
 
-        <div className="field__row" style={{ gap: 16, flexWrap: 'wrap' }}>
-          <div className="field" style={{ maxWidth: 180, margin: 0 }}>
-            <label htmlFor="trim-start">开始（秒）</label>
-            <input
-              id="trim-start"
-              type="number"
-              min={0}
-              step={0.1}
-              max={maxDuration || undefined}
-              value={startSec}
-              onChange={(e) => setStartSec(Number(e.target.value))}
-            />
+        <div className="trim-preview-row">
+          <div className="field__row" style={{ gap: 16, flexWrap: 'wrap', flex: 1 }}>
+            <div className="field" style={{ maxWidth: 180, margin: 0 }}>
+              <label htmlFor="trim-start">开始（秒）</label>
+              <input
+                id="trim-start"
+                type="number"
+                min={0}
+                step={0.1}
+                max={maxDuration || undefined}
+                value={startSec}
+                onChange={(e) => setStartSec(Number(e.target.value))}
+              />
+            </div>
+            <div className="field" style={{ maxWidth: 180, margin: 0 }}>
+              <label htmlFor="trim-end">结束（秒）</label>
+              <input
+                id="trim-end"
+                type="number"
+                min={0}
+                step={0.1}
+                max={maxDuration || undefined}
+                value={endSec}
+                onChange={(e) => setEndSec(Number(e.target.value))}
+              />
+            </div>
           </div>
-          <div className="field" style={{ maxWidth: 180, margin: 0 }}>
-            <label htmlFor="trim-end">结束（秒）</label>
-            <input
-              id="trim-end"
-              type="number"
-              min={0}
-              step={0.1}
-              max={maxDuration || undefined}
-              value={endSec}
-              onChange={(e) => setEndSec(Number(e.target.value))}
-            />
+          <div className="trim-preview" aria-live="polite">
+            {previewLoading ? (
+              <div className="trim-preview__placeholder">预览加载中…</div>
+            ) : previewUrl ? (
+              <img src={previewUrl} alt={`预览 ${startSec}s`} className="trim-preview__img" />
+            ) : (
+              <div className="trim-preview__placeholder">选择视频后预览起点帧</div>
+            )}
           </div>
         </div>
         {maxDuration > 0 ? (
-          <p className="field-hint">最短视频时长约 {formatDuration(maxDuration)}，结束时间勿超过此时长。</p>
+          <p className="field-hint">
+            最短视频时长约 {formatDuration(maxDuration)}，结束时间勿超过此时长。
+          </p>
         ) : null}
 
         <label className="checkbox">
@@ -251,7 +281,7 @@ export function TrimPage(): React.JSX.Element {
               选择目录
             </button>
             {outputDir ? (
-              <button type="button" className="btn btn--ghost" onClick={() => setOutputDir('')}>
+              <button type="button" className="btn btn--ghost" onClick={clearOutputDir}>
                 清除
               </button>
             ) : null}

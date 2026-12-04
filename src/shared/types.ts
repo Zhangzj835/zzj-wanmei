@@ -94,6 +94,133 @@ export interface ThumbnailResult {
   count: number
 }
 
+/** ---------- 视频第二波：画面 / 拼接 ---------- */
+
+/** ratio：按比例居中裁剪；custom：指定像素区域 */
+export type VideoCropMode = 'ratio' | 'custom'
+
+export type VideoCropRatio = '1:1' | '4:3' | '3:4' | '16:9' | '9:16' | '3:2' | '2:3'
+
+export interface VideoCropOptions {
+  inputPath: string
+  outputPath: string
+  mode: VideoCropMode
+  ratio?: VideoCropRatio
+  left?: number
+  top?: number
+  width?: number
+  height?: number
+}
+
+export interface VideoCropResult {
+  outputPath: string
+  sizeAfter: number
+  width: number
+  height: number
+}
+
+export type VideoRotateAngle = 0 | 90 | 180 | 270
+
+export interface VideoRotateOptions {
+  inputPath: string
+  outputPath: string
+  angle: VideoRotateAngle
+  flipHorizontal?: boolean
+  flipVertical?: boolean
+  /** 重编码时按元数据摆正并清除旋转标签 */
+  fixOrientation?: boolean
+}
+
+export interface VideoRotateResult {
+  outputPath: string
+  sizeAfter: number
+}
+
+export interface VideoConcatOptions {
+  inputPaths: string[]
+  outputPath: string
+}
+
+export interface VideoConcatResult {
+  outputPath: string
+  sizeAfter: number
+  duration: number
+}
+
+export type WatermarkPosition =
+  | 'tl'
+  | 'tc'
+  | 'tr'
+  | 'ml'
+  | 'mc'
+  | 'mr'
+  | 'bl'
+  | 'bc'
+  | 'br'
+
+export type VideoWatermarkKind = 'text' | 'image'
+
+export interface VideoWatermarkOptions {
+  inputPath: string
+  outputPath: string
+  kind: VideoWatermarkKind
+  /** text 模式 */
+  text?: string
+  fontSize?: number
+  color?: string
+  /** image 模式 */
+  imagePath?: string
+  /** Logo 宽度占画面宽度百分比，默认 20 */
+  scalePercent?: number
+  position: WatermarkPosition
+  /** 0–1 */
+  opacity: number
+  /** 边距像素，默认 16 */
+  margin?: number
+}
+
+export interface VideoWatermarkResult {
+  outputPath: string
+  sizeAfter: number
+}
+
+export interface VideoGifOptions {
+  inputPath: string
+  outputPath: string
+  startSec: number
+  endSec: number
+  /** 默认 10 */
+  fps?: number
+  /** 最长边像素，默认 480；0 表示不缩放 */
+  maxEdge?: number
+}
+
+export interface VideoGifResult {
+  outputPath: string
+  sizeAfter: number
+  duration: number
+}
+
+/** 用户本地设置（不依赖登录） */
+export interface UserSettings {
+  /** 默认输出目录；空表示各工具仍输出到源文件旁 */
+  defaultOutputDir: string
+  /** 有 GPU 时是否默认勾选 GPU */
+  preferGpu: boolean
+}
+
+export interface TaskHistoryEntry {
+  id: string
+  tool: string
+  label: string
+  startedAt: number
+  finishedAt: number
+  successCount: number
+  failCount: number
+  /** 首个成功输出路径，便于打开位置 */
+  revealPath?: string
+}
+
 /** fixedWidth：固定宽度，高度按原比例；exact：宽高都按设定值 */
 export type ScaleMode = 'fixedWidth' | 'exact'
 
@@ -297,17 +424,6 @@ export interface ImageResizeResult {
   width: number
   height: number
 }
-
-export type WatermarkPosition =
-  | 'tl'
-  | 'tc'
-  | 'tr'
-  | 'ml'
-  | 'mc'
-  | 'mr'
-  | 'bl'
-  | 'bc'
-  | 'br'
 
 export interface ImageWatermarkOptions {
   inputPath: string
