@@ -421,3 +421,207 @@ export interface ImageCutoutResult {
   outputPath: string
   sizeAfter: number
 }
+
+/** ---------- 音频模块（独立音频文件） ---------- */
+
+export interface AudioInfo {
+  path: string
+  duration: number
+  codec: string
+  format: string
+  size: number
+  sampleRate: number
+  channels: number
+  bitrate: number
+  hasCover: boolean
+}
+
+/** 独立音频工具输出格式（含 flac/ogg；视频提取仍用 AudioFormat） */
+export type AudioFileFormat = 'mp3' | 'm4a' | 'wav' | 'flac' | 'ogg'
+
+export interface AudioConvertOptions {
+  inputPath: string
+  outputPath: string
+  format: AudioFileFormat
+  /** 有损格式码率 kbps，默认 192；wav/flac 忽略 */
+  bitrateKbps?: number
+}
+
+export interface AudioConvertResult {
+  outputPath: string
+  sizeAfter: number
+}
+
+export interface AudioCompressOptions {
+  inputPath: string
+  outputPath: string
+  /** 目标码率 kbps，默认 128；输出按扩展名/原格式有损编码 */
+  bitrateKbps?: number
+  /** 强制输出格式；默认按输入扩展推断，无损则转 mp3 */
+  format?: AudioFileFormat
+}
+
+export interface AudioCompressResult {
+  outputPath: string
+  sizeBefore: number
+  sizeAfter: number
+  bitrateKbps: number
+}
+
+export interface AudioTrimOptions {
+  inputPath: string
+  outputPath: string
+  startSec: number
+  endSec: number
+  /** true 重编码精确裁切；false 尽量流复制 */
+  precise?: boolean
+  fadeInSec?: number
+  fadeOutSec?: number
+}
+
+export interface AudioTrimResult {
+  outputPath: string
+  duration: number
+  sizeAfter: number
+}
+
+export interface AudioMergeOptions {
+  inputPaths: string[]
+  outputPath: string
+  format?: AudioFileFormat
+  bitrateKbps?: number
+}
+
+export interface AudioMergeResult {
+  outputPath: string
+  sizeAfter: number
+  duration: number
+}
+
+export type AudioVolumeMode = 'gain' | 'loudnorm'
+
+export interface AudioVolumeOptions {
+  inputPath: string
+  outputPath: string
+  mode: AudioVolumeMode
+  /** gain 模式：增益 dB，可为负 */
+  gainDb?: number
+  /** loudnorm 目标响度 LUFS，默认 -16 */
+  targetLufs?: number
+}
+
+export interface AudioVolumeResult {
+  outputPath: string
+  sizeAfter: number
+}
+
+export interface AudioSpeedOptions {
+  inputPath: string
+  outputPath: string
+  /** 速度倍率，0.5–4；1 为原速 */
+  speed: number
+  /** 是否同时变调（简易算法或 rubberband）；false 时尽量保持音高 */
+  changePitch?: boolean
+  /** 半音变调，-12～12；仅 changePitch 时生效，与 speed 可叠加 */
+  pitchSemitones?: number
+}
+
+export interface AudioSpeedResult {
+  outputPath: string
+  sizeAfter: number
+  usedRubberband: boolean
+}
+
+export type AudioEqPreset = 'flat' | 'voice' | 'bass' | 'podcast' | 'custom'
+
+export interface AudioEqOptions {
+  inputPath: string
+  outputPath: string
+  preset: AudioEqPreset
+  /** custom：低频增益 dB */
+  bassDb?: number
+  /** custom：中频增益 dB */
+  midDb?: number
+  /** custom：高频增益 dB */
+  trebleDb?: number
+}
+
+export interface AudioEqResult {
+  outputPath: string
+  sizeAfter: number
+}
+
+export type AudioReplaceAlign = 'shortest' | 'loop' | 'pad'
+
+export interface AudioReplaceTrackOptions {
+  videoPath: string
+  audioPath: string
+  outputPath: string
+  align: AudioReplaceAlign
+}
+
+export interface AudioReplaceTrackResult {
+  outputPath: string
+  sizeAfter: number
+}
+
+export interface AudioMixTrack {
+  path: string
+  /** 音量倍率，默认 1 */
+  volume?: number
+  /** 起始延迟秒，默认 0 */
+  delaySec?: number
+}
+
+export interface AudioMixOptions {
+  tracks: AudioMixTrack[]
+  outputPath: string
+  format?: AudioFileFormat
+  bitrateKbps?: number
+}
+
+export interface AudioMixResult {
+  outputPath: string
+  sizeAfter: number
+}
+
+export type AudioDenoiseStrength = 'low' | 'medium' | 'high'
+
+export interface AudioDenoiseOptions {
+  inputPath: string
+  outputPath: string
+  strength: AudioDenoiseStrength
+}
+
+export interface AudioDenoiseResult {
+  outputPath: string
+  sizeAfter: number
+}
+
+export type AudioCoverMode = 'embed' | 'export' | 'clear'
+
+export interface AudioCoverOptions {
+  inputPath: string
+  outputPath: string
+  mode: AudioCoverMode
+  /** embed 时封面图路径；export 时可忽略（输出为图片） */
+  coverImagePath?: string
+}
+
+export interface AudioCoverResult {
+  outputPath: string
+  sizeAfter: number
+}
+
+export interface AudioRecordSaveOptions {
+  /** 渲染进程录制的临时 webm/ogg 等 */
+  tempInputPath: string
+  outputPath: string
+  format: AudioFileFormat
+  bitrateKbps?: number
+}
+
+export interface AudioRecordSaveResult {
+  outputPath: string
+  sizeAfter: number
+}

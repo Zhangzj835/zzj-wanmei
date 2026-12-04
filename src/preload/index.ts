@@ -1,6 +1,14 @@
 import { contextBridge, ipcRenderer, IpcRendererEvent } from 'electron'
 import type {
+  AudioCoverMode,
+  AudioDenoiseStrength,
+  AudioEqPreset,
+  AudioFileFormat,
   AudioFormat,
+  AudioInfo,
+  AudioMixTrack,
+  AudioReplaceAlign,
+  AudioVolumeMode,
   AuthSession,
   AppConfig,
   BatchResult,
@@ -26,10 +34,14 @@ export interface WanmeiAPI {
   openVideosDialog: () => Promise<string[]>
   openImagesDialog: () => Promise<string[]>
   openImageDialog: () => Promise<string | null>
+  openAudiosDialog: () => Promise<string[]>
+  openAudioDialog: () => Promise<string | null>
   openDirectoryDialog: () => Promise<string | null>
   showItemInFolder: (fullPath: string) => Promise<void>
   probeVideo: (inputPath: string) => Promise<VideoInfo>
   probeImage: (inputPath: string) => Promise<ImageInfo>
+  probeAudio: (inputPath: string) => Promise<AudioInfo>
+  hasRubberband: () => Promise<boolean>
   getGpuCapabilities: () => Promise<GpuCapabilities>
   defaultResolutionPath: (
     inputPath: string,
@@ -71,6 +83,38 @@ export interface WanmeiAPI {
   defaultImageStripExifPath: (inputPath: string, outputDir?: string) => Promise<string>
   defaultImageCollagePath: (inputPaths: string[], outputDir?: string) => Promise<string>
   defaultImageCutoutPath: (inputPath: string, outputDir?: string) => Promise<string>
+  defaultAudioConvertPath: (
+    inputPath: string,
+    format: AudioFileFormat,
+    outputDir?: string
+  ) => Promise<string>
+  defaultAudioCompressPath: (
+    inputPath: string,
+    format?: AudioFileFormat,
+    outputDir?: string
+  ) => Promise<string>
+  defaultAudioTrimPath: (inputPath: string, outputDir?: string) => Promise<string>
+  defaultAudioMergePath: (
+    inputPaths: string[],
+    format: AudioFileFormat,
+    outputDir?: string
+  ) => Promise<string>
+  defaultAudioVolumePath: (inputPath: string, outputDir?: string) => Promise<string>
+  defaultAudioSpeedPath: (inputPath: string, outputDir?: string) => Promise<string>
+  defaultAudioEqPath: (inputPath: string, outputDir?: string) => Promise<string>
+  defaultAudioReplaceTrackPath: (videoPath: string, outputDir?: string) => Promise<string>
+  defaultAudioMixPath: (
+    inputPaths: string[],
+    format: AudioFileFormat,
+    outputDir?: string
+  ) => Promise<string>
+  defaultAudioDenoisePath: (inputPath: string, outputDir?: string) => Promise<string>
+  defaultAudioCoverPath: (
+    inputPath: string,
+    mode: AudioCoverMode,
+    outputDir?: string
+  ) => Promise<string>
+  defaultAudioRecordPath: (format: AudioFileFormat, outputDir?: string) => Promise<string>
   previewTargetSize: (
     inputPath: string,
     width: number,
@@ -186,6 +230,76 @@ export interface WanmeiAPI {
     mode: ImageCutoutMode
     tolerance?: number
   }) => Promise<BatchResult>
+  audioConvertBatch: (payload: {
+    items: Array<{ inputPath: string; outputPath: string }>
+    format: AudioFileFormat
+    bitrateKbps?: number
+  }) => Promise<BatchResult>
+  audioCompressBatch: (payload: {
+    items: Array<{ inputPath: string; outputPath: string }>
+    bitrateKbps?: number
+    format?: AudioFileFormat
+  }) => Promise<BatchResult>
+  audioTrimBatch: (payload: {
+    items: Array<{ inputPath: string; outputPath: string }>
+    startSec: number
+    endSec: number
+    precise?: boolean
+    fadeInSec?: number
+    fadeOutSec?: number
+  }) => Promise<BatchResult>
+  audioMerge: (payload: {
+    inputPaths: string[]
+    outputPath: string
+    format?: AudioFileFormat
+    bitrateKbps?: number
+  }) => Promise<BatchResult>
+  audioVolumeBatch: (payload: {
+    items: Array<{ inputPath: string; outputPath: string }>
+    mode: AudioVolumeMode
+    gainDb?: number
+    targetLufs?: number
+  }) => Promise<BatchResult>
+  audioSpeedBatch: (payload: {
+    items: Array<{ inputPath: string; outputPath: string }>
+    speed: number
+    changePitch?: boolean
+    pitchSemitones?: number
+  }) => Promise<BatchResult>
+  audioEqBatch: (payload: {
+    items: Array<{ inputPath: string; outputPath: string }>
+    preset: AudioEqPreset
+    bassDb?: number
+    midDb?: number
+    trebleDb?: number
+  }) => Promise<BatchResult>
+  audioReplaceTrackBatch: (payload: {
+    items: Array<{ inputPath: string; outputPath: string }>
+    audioPath: string
+    align: AudioReplaceAlign
+  }) => Promise<BatchResult>
+  audioMix: (payload: {
+    tracks: AudioMixTrack[]
+    outputPath: string
+    format?: AudioFileFormat
+    bitrateKbps?: number
+  }) => Promise<BatchResult>
+  audioDenoiseBatch: (payload: {
+    items: Array<{ inputPath: string; outputPath: string }>
+    strength: AudioDenoiseStrength
+  }) => Promise<BatchResult>
+  audioCoverBatch: (payload: {
+    items: Array<{ inputPath: string; outputPath: string }>
+    mode: AudioCoverMode
+    coverImagePath?: string
+  }) => Promise<BatchResult>
+  writeRecordingTemp: (payload: { buffer: ArrayBuffer; ext?: string }) => Promise<string>
+  saveRecording: (payload: {
+    tempInputPath: string
+    outputPath: string
+    format: AudioFileFormat
+    bitrateKbps?: number
+  }) => Promise<BatchResult>
   cancelTask: (taskId: string) => Promise<boolean>
   onTaskProgress: (callback: (progress: TaskProgress) => void) => () => void
   getSession: () => Promise<AuthSession>
@@ -199,10 +313,14 @@ const api: WanmeiAPI = {
   openVideosDialog: () => ipcRenderer.invoke('dialog:openVideos'),
   openImagesDialog: () => ipcRenderer.invoke('dialog:openImages'),
   openImageDialog: () => ipcRenderer.invoke('dialog:openImage'),
+  openAudiosDialog: () => ipcRenderer.invoke('dialog:openAudios'),
+  openAudioDialog: () => ipcRenderer.invoke('dialog:openAudio'),
   openDirectoryDialog: () => ipcRenderer.invoke('dialog:openDirectory'),
   showItemInFolder: (fullPath) => ipcRenderer.invoke('shell:showItem', fullPath),
   probeVideo: (inputPath) => ipcRenderer.invoke('video:probe', inputPath),
   probeImage: (inputPath) => ipcRenderer.invoke('image:probe', inputPath),
+  probeAudio: (inputPath) => ipcRenderer.invoke('audio:probe', inputPath),
+  hasRubberband: () => ipcRenderer.invoke('audio:hasRubberband'),
   getGpuCapabilities: () => ipcRenderer.invoke('system:getGpuCapabilities'),
   defaultResolutionPath: (inputPath, width, height, outputDir) =>
     ipcRenderer.invoke('video:defaultResolutionPath', inputPath, width, height, outputDir),
@@ -240,6 +358,30 @@ const api: WanmeiAPI = {
     ipcRenderer.invoke('image:defaultCollagePath', inputPaths, outputDir),
   defaultImageCutoutPath: (inputPath, outputDir) =>
     ipcRenderer.invoke('image:defaultCutoutPath', inputPath, outputDir),
+  defaultAudioConvertPath: (inputPath, format, outputDir) =>
+    ipcRenderer.invoke('audio:defaultConvertPath', inputPath, format, outputDir),
+  defaultAudioCompressPath: (inputPath, format, outputDir) =>
+    ipcRenderer.invoke('audio:defaultCompressPath', inputPath, format, outputDir),
+  defaultAudioTrimPath: (inputPath, outputDir) =>
+    ipcRenderer.invoke('audio:defaultTrimPath', inputPath, outputDir),
+  defaultAudioMergePath: (inputPaths, format, outputDir) =>
+    ipcRenderer.invoke('audio:defaultMergePath', inputPaths, format, outputDir),
+  defaultAudioVolumePath: (inputPath, outputDir) =>
+    ipcRenderer.invoke('audio:defaultVolumePath', inputPath, outputDir),
+  defaultAudioSpeedPath: (inputPath, outputDir) =>
+    ipcRenderer.invoke('audio:defaultSpeedPath', inputPath, outputDir),
+  defaultAudioEqPath: (inputPath, outputDir) =>
+    ipcRenderer.invoke('audio:defaultEqPath', inputPath, outputDir),
+  defaultAudioReplaceTrackPath: (videoPath, outputDir) =>
+    ipcRenderer.invoke('audio:defaultReplaceTrackPath', videoPath, outputDir),
+  defaultAudioMixPath: (inputPaths, format, outputDir) =>
+    ipcRenderer.invoke('audio:defaultMixPath', inputPaths, format, outputDir),
+  defaultAudioDenoisePath: (inputPath, outputDir) =>
+    ipcRenderer.invoke('audio:defaultDenoisePath', inputPath, outputDir),
+  defaultAudioCoverPath: (inputPath, mode, outputDir) =>
+    ipcRenderer.invoke('audio:defaultCoverPath', inputPath, mode, outputDir),
+  defaultAudioRecordPath: (format, outputDir) =>
+    ipcRenderer.invoke('audio:defaultRecordPath', format, outputDir),
   previewTargetSize: (inputPath, width, height, scaleMode) =>
     ipcRenderer.invoke('video:previewTargetSize', inputPath, width, height, scaleMode),
   changeResolutionBatch: (payload) => ipcRenderer.invoke('video:changeResolutionBatch', payload),
@@ -260,6 +402,19 @@ const api: WanmeiAPI = {
   imageStripExifBatch: (payload) => ipcRenderer.invoke('image:stripExifBatch', payload),
   imageCollage: (payload) => ipcRenderer.invoke('image:collage', payload),
   imageCutoutBatch: (payload) => ipcRenderer.invoke('image:cutoutBatch', payload),
+  audioConvertBatch: (payload) => ipcRenderer.invoke('audio:convertBatch', payload),
+  audioCompressBatch: (payload) => ipcRenderer.invoke('audio:compressBatch', payload),
+  audioTrimBatch: (payload) => ipcRenderer.invoke('audio:trimBatch', payload),
+  audioMerge: (payload) => ipcRenderer.invoke('audio:merge', payload),
+  audioVolumeBatch: (payload) => ipcRenderer.invoke('audio:volumeBatch', payload),
+  audioSpeedBatch: (payload) => ipcRenderer.invoke('audio:speedBatch', payload),
+  audioEqBatch: (payload) => ipcRenderer.invoke('audio:eqBatch', payload),
+  audioReplaceTrackBatch: (payload) => ipcRenderer.invoke('audio:replaceTrackBatch', payload),
+  audioMix: (payload) => ipcRenderer.invoke('audio:mix', payload),
+  audioDenoiseBatch: (payload) => ipcRenderer.invoke('audio:denoiseBatch', payload),
+  audioCoverBatch: (payload) => ipcRenderer.invoke('audio:coverBatch', payload),
+  writeRecordingTemp: (payload) => ipcRenderer.invoke('audio:writeRecordingTemp', payload),
+  saveRecording: (payload) => ipcRenderer.invoke('audio:saveRecording', payload),
   cancelTask: (taskId) => ipcRenderer.invoke('task:cancel', taskId),
   onTaskProgress: (callback) => {
     const listener = (_event: IpcRendererEvent, progress: TaskProgress): void => {

@@ -164,12 +164,100 @@ export const imageTools: ToolItem[] = [
 
 export const audioTools: ToolItem[] = [
   {
-    to: '/audio',
-    label: '即将推出',
-    title: '音频工具',
-    desc: '独立音频工具入口已预留。',
+    to: '/audio/convert',
+    label: '格式转换',
+    title: '音频格式转换',
+    desc: 'MP3 / M4A / WAV / FLAC / OGG 批量互转。',
     module: 'audio',
-    keywords: ['音频', '即将推出']
+    keywords: ['转码', 'MP3', '格式']
+  },
+  {
+    to: '/audio/compress',
+    label: '压缩',
+    title: '音频压缩',
+    desc: '按目标码率压缩，减小体积。',
+    module: 'audio',
+    keywords: ['压缩', '码率', '体积']
+  },
+  {
+    to: '/audio/trim',
+    label: '截取片段',
+    title: '音频截取',
+    desc: '按起止时间截取，可加淡入淡出。',
+    module: 'audio',
+    keywords: ['裁剪', '剪切', '片段']
+  },
+  {
+    to: '/audio/merge',
+    label: '合并拼接',
+    title: '音频合并',
+    desc: '按顺序拼接多段音频为一条。',
+    module: 'audio',
+    keywords: ['拼接', '合并', 'concat']
+  },
+  {
+    to: '/audio/volume',
+    label: '音量响度',
+    title: '音量 / 响度',
+    desc: '增益调节或 loudnorm 响度标准化。',
+    module: 'audio',
+    keywords: ['音量', '响度', 'loudnorm', '增益']
+  },
+  {
+    to: '/audio/speed',
+    label: '变速变调',
+    title: '变速变调',
+    desc: '改变播放速度，可选变调或保持音高。',
+    module: 'audio',
+    keywords: ['变速', '变调', '倍速']
+  },
+  {
+    to: '/audio/eq',
+    label: '均衡器',
+    title: '均衡器',
+    desc: '人声 / 低音 / 播客预设，或自定义三段 EQ。',
+    module: 'audio',
+    keywords: ['EQ', '均衡', '低音', '人声']
+  },
+  {
+    to: '/audio/replace-track',
+    label: '替换音轨',
+    title: '替换视频音轨',
+    desc: '用外部音频替换视频声音，画面尽量流复制。',
+    module: 'audio',
+    keywords: ['换音', 'BGM', '配音', '音轨']
+  },
+  {
+    to: '/audio/mix',
+    label: '多轨混音',
+    title: '多轨混音',
+    desc: '多段音频按音量与延迟混合为一条。',
+    module: 'audio',
+    keywords: ['混音', '叠加', 'amix']
+  },
+  {
+    to: '/audio/denoise',
+    label: '降噪',
+    title: '音频降噪',
+    desc: '弱 / 中 / 强预设降噪，改善录音底噪。',
+    module: 'audio',
+    keywords: ['降噪', '底噪', '清理']
+  },
+  {
+    to: '/audio/cover',
+    label: '专辑封面',
+    title: '专辑封面',
+    desc: '嵌入、导出或清除音频封面图。',
+    module: 'audio',
+    keywords: ['封面', 'album', '封面图']
+  },
+  {
+    to: '/audio/record',
+    label: '录音',
+    title: '录音',
+    desc: '麦克风录音并导出为 MP3 / M4A / WAV。',
+    module: 'audio',
+    keywords: ['录音', '麦克风', '录制']
   }
 ]
 
@@ -178,7 +266,7 @@ export const allTools: ToolItem[] = [...videoTools, ...imageTools, ...audioTools
 export const moduleDefaults: Record<ToolModule, string> = {
   video: '/video/resolution',
   image: '/image/convert',
-  audio: '/audio'
+  audio: '/audio/convert'
 }
 
 export const moduleLabels: Record<ToolModule, string> = {
