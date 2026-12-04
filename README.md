@@ -16,8 +16,8 @@
 
 | 平台 | 文件 |
 |------|------|
-| Windows | `万媒 Setup x.x.x.exe`（NSIS 安装向导，可自选目录） |
-| macOS | `万媒-x.x.x.dmg` |
+| Windows | `wanmei-x.x.x-win-x64.exe`（NSIS 安装向导，可自选目录） |
+| macOS | `wanmei-x.x.x-mac-arm64.dmg`（或对应 arch） |
 
 推送 `v*` 标签后，GitHub Actions 会自动构建并上传上述安装包。
 
@@ -42,7 +42,7 @@ npm run dev
 |------|------|
 | `npm run dev` | 开发模式 |
 | `npm run build` | 编译主进程 / 预加载 / 渲染进程 |
-| `npm run build:win` | 打包 Windows 安装包（输出 `release/万媒 Setup 0.1.0.exe`） |
+| `npm run build:win` | 打包 Windows 安装包（输出 `release/wanmei-0.1.0-win-x64.exe`） |
 | `npm run build:mac` | 打包 macOS dmg |
 
 > Windows 打包已设置 `signAndEditExecutable: false`，避免未开启「开发人员模式」时因创建符号链接失败。本地开发未配置代码签名。NSIS 安装包支持选择安装目录（非一键安装）。

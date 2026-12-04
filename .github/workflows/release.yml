@@ -4,6 +4,12 @@ on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing tag to build and publish (e.g. v0.1.0)'
+        required: true
+        default: 'v0.1.0'
 
 permissions:
   contents: write
@@ -22,12 +28,21 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
+
+      - name: Use official npm registry on CI
+        shell: bash
+        run: |
+          cat > .npmrc <<'EOF'
+          registry=https://registry.npmjs.org
+          EOF
 
       - name: Install dependencies
         run: npm ci
@@ -35,10 +50,15 @@ jobs:
       - name: Fetch bundled FFmpeg
         run: npm run ffmpeg:fetch
 
-      - name: Build installer (${{ matrix.platform }})
+      - name: Build app
+        run: npm run build
+
+      - name: Package installer (${{ matrix.platform }})
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-        run: npm run build:${{ matrix.platform }}
+          USE_HARD_LINKS: 'false'
+        # Never publish here — softprops job uploads assets to one Release
+        run: npx electron-builder --${{ matrix.platform }} --publish never
 
       - name: Upload installer artifacts
         uses: actions/upload-artifact@v4
@@ -65,14 +85,41 @@ jobs:
       - name: List artifacts
         run: ls -lah dist
 
+      - name: Resolve tag name
+        id: meta
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "tag=${{ inputs.tag }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.ref_name }}
-          name: 万媒 ${{ github.ref_name }}
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: 万媒 ${{ steps.meta.outputs.tag }}
           draft: false
           prerelease: false
           generate_release_notes: true
           files: dist/*
+          fail_on_unmatched_files: true
+          body: |
+            万媒 ${{ steps.meta.outputs.tag }} 安装包
+
+            ### 下载
+            - **Windows**：`wanmei-*-win-*.exe`（NSIS 安装向导，可自选目录）
+            - **macOS**：`wanmei-*-mac-*.dmg`
+
+            ### 本版功能
+            - 修改视频分辨率
+            - 克隆视频（改元数据改变 MD5）
+            - 视频压缩
+            - Windows 安装向导
+
+            ### 说明
+            - 安装包内置 FFmpeg / ffprobe，无需本机另行安装
+            - 暂未代码签名 / 公证；macOS 首次打开可能需在「隐私与安全性」中允许
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -35,6 +35,8 @@
   "build": {
     "appId": "com.wanmei.app",
     "productName": "万媒",
+    "executableName": "wanmei",
+    "artifactName": "wanmei-${version}-${os}-${arch}.${ext}",
     "directories": {
       "output": "release"
     },
@@ -72,20 +74,15 @@
         }
       ]
     },
-    "publish": [
-      {
-        "provider": "github",
-        "owner": "Zhangzj835",
-        "repo": "zzj-wanmei"
-      }
-    ],
+    "publish": null,
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "allowElevation": true,
       "perMachine": false,
       "createDesktopShortcut": true,
-      "createStartMenuShortcut": true
+      "createStartMenuShortcut": true,
+      "shortcutName": "万媒"
     }
   }
 }
