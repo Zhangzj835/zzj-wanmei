@@ -61,6 +61,7 @@
         "dmg"
       ],
       "category": "public.app-category.productivity",
+      "identity": null,
       "extraResources": [
         {
           "from": "resources/ffmpeg/darwin-${arch}",
@@ -71,6 +72,13 @@
         }
       ]
     },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "Zhangzj835",
+        "repo": "zzj-wanmei"
+      }
+    ],
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,

@@ -4,8 +4,22 @@
 
 - 修改视频分辨率
 - 克隆视频（改元数据改变 MD5）
+- 视频压缩
 
 后续将扩展图片 / 音频工具，并支持联网登录（当前已预留 Auth 接口）。
+
+## 下载安装包
+
+前往 GitHub Releases 直接下载已打包安装包（Windows / macOS）：
+
+**https://github.com/Zhangzj835/zzj-wanmei/releases**
+
+| 平台 | 文件 |
+|------|------|
+| Windows | `万媒 Setup x.x.x.exe`（NSIS 安装向导，可自选目录） |
+| macOS | `万媒-x.x.x.dmg` |
+
+推送 `v*` 标签后，GitHub Actions 会自动构建并上传上述安装包。
 
 ## 环境要求
 
