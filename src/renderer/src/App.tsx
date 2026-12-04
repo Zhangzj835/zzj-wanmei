@@ -19,7 +19,18 @@ import { ImageLogoWatermarkPage } from './pages/ImageLogoWatermarkPage'
 import { ImageStripExifPage } from './pages/ImageStripExifPage'
 import { ImageCollagePage } from './pages/ImageCollagePage'
 import { ImageCutoutPage } from './pages/ImageCutoutPage'
-import { PlaceholderPage } from './pages/PlaceholderPage'
+import { AudioConvertPage } from './pages/AudioConvertPage'
+import { AudioCompressPage } from './pages/AudioCompressPage'
+import { AudioTrimPage } from './pages/AudioTrimPage'
+import { AudioMergePage } from './pages/AudioMergePage'
+import { AudioVolumePage } from './pages/AudioVolumePage'
+import { AudioSpeedPage } from './pages/AudioSpeedPage'
+import { AudioEqPage } from './pages/AudioEqPage'
+import { AudioReplaceTrackPage } from './pages/AudioReplaceTrackPage'
+import { AudioMixPage } from './pages/AudioMixPage'
+import { AudioDenoisePage } from './pages/AudioDenoisePage'
+import { AudioCoverPage } from './pages/AudioCoverPage'
+import { AudioRecordPage } from './pages/AudioRecordPage'
 
 export default function App(): React.JSX.Element {
   return (
@@ -45,7 +56,19 @@ export default function App(): React.JSX.Element {
         <Route path="image/strip-exif" element={<ImageStripExifPage />} />
         <Route path="image/collage" element={<ImageCollagePage />} />
         <Route path="image/cutout" element={<ImageCutoutPage />} />
-        <Route path="audio" element={<PlaceholderPage title="音频工具" />} />
+        <Route path="audio" element={<Navigate to="/audio/convert" replace />} />
+        <Route path="audio/convert" element={<AudioConvertPage />} />
+        <Route path="audio/compress" element={<AudioCompressPage />} />
+        <Route path="audio/trim" element={<AudioTrimPage />} />
+        <Route path="audio/merge" element={<AudioMergePage />} />
+        <Route path="audio/volume" element={<AudioVolumePage />} />
+        <Route path="audio/speed" element={<AudioSpeedPage />} />
+        <Route path="audio/eq" element={<AudioEqPage />} />
+        <Route path="audio/replace-track" element={<AudioReplaceTrackPage />} />
+        <Route path="audio/mix" element={<AudioMixPage />} />
+        <Route path="audio/denoise" element={<AudioDenoisePage />} />
+        <Route path="audio/cover" element={<AudioCoverPage />} />
+        <Route path="audio/record" element={<AudioRecordPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

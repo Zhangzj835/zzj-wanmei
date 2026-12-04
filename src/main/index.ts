@@ -40,8 +40,47 @@ import {
 import { stripImageExif, defaultImageStripExifOutputPath } from './services/image-strip-exif'
 import { collageImages, defaultImageCollageOutputPath } from './services/image-collage'
 import { cutoutImage, defaultImageCutoutOutputPath } from './services/image-cutout'
+import { probeAudio } from './services/audio-probe'
+import { convertAudio, defaultAudioConvertOutputPath } from './services/audio-convert'
+import {
+  compressAudio,
+  defaultAudioCompressOutputPath,
+  audioCompressExtForInput
+} from './services/audio-compress'
+import { trimAudio, defaultAudioTrimOutputPath } from './services/audio-trim'
+import {
+  mergeAudio,
+  defaultAudioMergePathWithFormat
+} from './services/audio-merge'
+import { adjustAudioVolume, defaultAudioVolumeOutputPath } from './services/audio-volume'
+import {
+  changeAudioSpeed,
+  defaultAudioSpeedOutputPath,
+  hasRubberbandFilter
+} from './services/audio-speed'
+import { equalizeAudio, defaultAudioEqOutputPath } from './services/audio-eq'
+import {
+  replaceVideoAudioTrack,
+  defaultAudioReplaceTrackOutputPath
+} from './services/audio-replace-track'
+import { mixAudio, defaultAudioMixOutputPath } from './services/audio-mix'
+import { denoiseAudio, defaultAudioDenoiseOutputPath } from './services/audio-denoise'
+import { processAudioCover, defaultAudioCoverOutputPath } from './services/audio-cover'
+import {
+  writeRecordingTemp,
+  saveRecordingAsAudio,
+  defaultAudioRecordOutputPath,
+  ensureParentDir
+} from './services/audio-record'
 import type {
+  AudioCoverMode,
+  AudioDenoiseStrength,
+  AudioEqPreset,
+  AudioFileFormat,
   AudioFormat,
+  AudioMixTrack,
+  AudioReplaceAlign,
+  AudioVolumeMode,
   CloneMode,
   ConvertFormat,
   ImageCollageLayout,
@@ -67,6 +106,13 @@ const IMAGE_FILTERS = [
   {
     name: '图片',
     extensions: ['jpg', 'jpeg', 'png', 'webp', 'bmp', 'gif', 'tif', 'tiff', 'heic', 'heif']
+  }
+]
+
+const AUDIO_FILTERS = [
+  {
+    name: '音频',
+    extensions: ['mp3', 'm4a', 'wav', 'flac', 'ogg', 'oga', 'aac', 'wma', 'opus']
   }
 ]
 
@@ -148,6 +194,26 @@ function registerIpc(): void {
     const result = await dialog.showOpenDialog({
       title: '选择输出目录',
       properties: ['openDirectory', 'createDirectory']
+    })
+    if (result.canceled || !result.filePaths[0]) return null
+    return result.filePaths[0]
+  })
+
+  ipcMain.handle('dialog:openAudios', async () => {
+    const result = await dialog.showOpenDialog({
+      title: '选择音频文件（可多选）',
+      properties: ['openFile', 'multiSelections'],
+      filters: AUDIO_FILTERS
+    })
+    if (result.canceled || result.filePaths.length === 0) return []
+    return result.filePaths
+  })
+
+  ipcMain.handle('dialog:openAudio', async () => {
+    const result = await dialog.showOpenDialog({
+      title: '选择音频文件',
+      properties: ['openFile'],
+      filters: AUDIO_FILTERS
     })
     if (result.canceled || !result.filePaths[0]) return null
     return result.filePaths[0]
@@ -827,6 +893,427 @@ function registerIpc(): void {
           outputPath: result.outputPath,
           sizeAfter: result.sizeAfter
         }
+      })
+    }
+  )
+
+  ipcMain.handle('audio:probe', async (_e, inputPath: string) => {
+    return probeAudio(inputPath)
+  })
+
+  ipcMain.handle('audio:hasRubberband', () => hasRubberbandFilter())
+
+  ipcMain.handle(
+    'audio:defaultConvertPath',
+    (_e, inputPath: string, format: AudioFileFormat, outputDir?: string) => {
+      return defaultAudioConvertOutputPath(inputPath, format, outputDir)
+    }
+  )
+
+  ipcMain.handle(
+    'audio:defaultCompressPath',
+    (_e, inputPath: string, format: AudioFileFormat | undefined, outputDir?: string) => {
+      return defaultAudioCompressOutputPath(
+        inputPath,
+        audioCompressExtForInput(inputPath, format),
+        outputDir
+      )
+    }
+  )
+
+  ipcMain.handle('audio:defaultTrimPath', (_e, inputPath: string, outputDir?: string) => {
+    return defaultAudioTrimOutputPath(inputPath, outputDir)
+  })
+
+  ipcMain.handle(
+    'audio:defaultMergePath',
+    (_e, inputPaths: string[], format: AudioFileFormat, outputDir?: string) => {
+      return defaultAudioMergePathWithFormat(inputPaths, format, outputDir)
+    }
+  )
+
+  ipcMain.handle('audio:defaultVolumePath', (_e, inputPath: string, outputDir?: string) => {
+    return defaultAudioVolumeOutputPath(inputPath, outputDir)
+  })
+
+  ipcMain.handle('audio:defaultSpeedPath', (_e, inputPath: string, outputDir?: string) => {
+    return defaultAudioSpeedOutputPath(inputPath, outputDir)
+  })
+
+  ipcMain.handle('audio:defaultEqPath', (_e, inputPath: string, outputDir?: string) => {
+    return defaultAudioEqOutputPath(inputPath, outputDir)
+  })
+
+  ipcMain.handle('audio:defaultReplaceTrackPath', (_e, videoPath: string, outputDir?: string) => {
+    return defaultAudioReplaceTrackOutputPath(videoPath, outputDir)
+  })
+
+  ipcMain.handle(
+    'audio:defaultMixPath',
+    (_e, inputPaths: string[], format: AudioFileFormat, outputDir?: string) => {
+      return defaultAudioMixOutputPath(inputPaths, format, outputDir)
+    }
+  )
+
+  ipcMain.handle('audio:defaultDenoisePath', (_e, inputPath: string, outputDir?: string) => {
+    return defaultAudioDenoiseOutputPath(inputPath, outputDir)
+  })
+
+  ipcMain.handle(
+    'audio:defaultCoverPath',
+    (_e, inputPath: string, mode: AudioCoverMode, outputDir?: string) => {
+      return defaultAudioCoverOutputPath(inputPath, mode, outputDir)
+    }
+  )
+
+  ipcMain.handle(
+    'audio:defaultRecordPath',
+    (_e, format: AudioFileFormat, outputDir?: string) => {
+      return defaultAudioRecordOutputPath(format, outputDir)
+    }
+  )
+
+  ipcMain.handle(
+    'audio:convertBatch',
+    async (
+      event,
+      payload: {
+        items: Array<{ inputPath: string; outputPath: string }>
+        format: AudioFileFormat
+        bitrateKbps?: number
+      }
+    ) => {
+      return runBatchTask(event, payload.items, '转换中', async (item, onProgress, signal) => {
+        const result = await convertAudio(
+          {
+            inputPath: item.inputPath,
+            outputPath: item.outputPath,
+            format: payload.format,
+            bitrateKbps: payload.bitrateKbps
+          },
+          onProgress,
+          signal
+        )
+        return { outputPath: result.outputPath, sizeAfter: result.sizeAfter }
+      })
+    }
+  )
+
+  ipcMain.handle(
+    'audio:compressBatch',
+    async (
+      event,
+      payload: {
+        items: Array<{ inputPath: string; outputPath: string }>
+        bitrateKbps?: number
+        format?: AudioFileFormat
+      }
+    ) => {
+      return runBatchTask(event, payload.items, '压缩中', async (item, onProgress, signal) => {
+        const result = await compressAudio(
+          {
+            inputPath: item.inputPath,
+            outputPath: item.outputPath,
+            bitrateKbps: payload.bitrateKbps,
+            format: payload.format
+          },
+          onProgress,
+          signal
+        )
+        return {
+          outputPath: result.outputPath,
+          sizeBefore: result.sizeBefore,
+          sizeAfter: result.sizeAfter,
+          compressed: true
+        }
+      })
+    }
+  )
+
+  ipcMain.handle(
+    'audio:trimBatch',
+    async (
+      event,
+      payload: {
+        items: Array<{ inputPath: string; outputPath: string }>
+        startSec: number
+        endSec: number
+        precise?: boolean
+        fadeInSec?: number
+        fadeOutSec?: number
+      }
+    ) => {
+      return runBatchTask(event, payload.items, '截取中', async (item, onProgress, signal) => {
+        const result = await trimAudio(
+          {
+            inputPath: item.inputPath,
+            outputPath: item.outputPath,
+            startSec: payload.startSec,
+            endSec: payload.endSec,
+            precise: payload.precise,
+            fadeInSec: payload.fadeInSec,
+            fadeOutSec: payload.fadeOutSec
+          },
+          onProgress,
+          signal
+        )
+        return { outputPath: result.outputPath, sizeAfter: result.sizeAfter }
+      })
+    }
+  )
+
+  ipcMain.handle(
+    'audio:merge',
+    async (
+      event,
+      payload: {
+        inputPaths: string[]
+        outputPath: string
+        format?: AudioFileFormat
+        bitrateKbps?: number
+      }
+    ) => {
+      const items = [{ inputPath: payload.inputPaths[0] || '', outputPath: payload.outputPath }]
+      return runBatchTask(event, items, '合并中', async (item, onProgress, signal) => {
+        const result = await mergeAudio(
+          {
+            inputPaths: payload.inputPaths,
+            outputPath: item.outputPath,
+            format: payload.format,
+            bitrateKbps: payload.bitrateKbps
+          },
+          onProgress,
+          signal
+        )
+        return { outputPath: result.outputPath, sizeAfter: result.sizeAfter }
+      })
+    }
+  )
+
+  ipcMain.handle(
+    'audio:volumeBatch',
+    async (
+      event,
+      payload: {
+        items: Array<{ inputPath: string; outputPath: string }>
+        mode: AudioVolumeMode
+        gainDb?: number
+        targetLufs?: number
+      }
+    ) => {
+      return runBatchTask(event, payload.items, '处理中', async (item, onProgress, signal) => {
+        const result = await adjustAudioVolume(
+          {
+            inputPath: item.inputPath,
+            outputPath: item.outputPath,
+            mode: payload.mode,
+            gainDb: payload.gainDb,
+            targetLufs: payload.targetLufs
+          },
+          onProgress,
+          signal
+        )
+        return { outputPath: result.outputPath, sizeAfter: result.sizeAfter }
+      })
+    }
+  )
+
+  ipcMain.handle(
+    'audio:speedBatch',
+    async (
+      event,
+      payload: {
+        items: Array<{ inputPath: string; outputPath: string }>
+        speed: number
+        changePitch?: boolean
+        pitchSemitones?: number
+      }
+    ) => {
+      return runBatchTask(event, payload.items, '变速中', async (item, onProgress, signal) => {
+        const result = await changeAudioSpeed(
+          {
+            inputPath: item.inputPath,
+            outputPath: item.outputPath,
+            speed: payload.speed,
+            changePitch: payload.changePitch,
+            pitchSemitones: payload.pitchSemitones
+          },
+          onProgress,
+          signal
+        )
+        return { outputPath: result.outputPath, sizeAfter: result.sizeAfter }
+      })
+    }
+  )
+
+  ipcMain.handle(
+    'audio:eqBatch',
+    async (
+      event,
+      payload: {
+        items: Array<{ inputPath: string; outputPath: string }>
+        preset: AudioEqPreset
+        bassDb?: number
+        midDb?: number
+        trebleDb?: number
+      }
+    ) => {
+      return runBatchTask(event, payload.items, '均衡中', async (item, onProgress, signal) => {
+        const result = await equalizeAudio(
+          {
+            inputPath: item.inputPath,
+            outputPath: item.outputPath,
+            preset: payload.preset,
+            bassDb: payload.bassDb,
+            midDb: payload.midDb,
+            trebleDb: payload.trebleDb
+          },
+          onProgress,
+          signal
+        )
+        return { outputPath: result.outputPath, sizeAfter: result.sizeAfter }
+      })
+    }
+  )
+
+  ipcMain.handle(
+    'audio:replaceTrackBatch',
+    async (
+      event,
+      payload: {
+        items: Array<{ inputPath: string; outputPath: string }>
+        audioPath: string
+        align: AudioReplaceAlign
+      }
+    ) => {
+      return runBatchTask(event, payload.items, '替换中', async (item, onProgress, signal) => {
+        const result = await replaceVideoAudioTrack(
+          {
+            videoPath: item.inputPath,
+            audioPath: payload.audioPath,
+            outputPath: item.outputPath,
+            align: payload.align
+          },
+          onProgress,
+          signal
+        )
+        return { outputPath: result.outputPath, sizeAfter: result.sizeAfter }
+      })
+    }
+  )
+
+  ipcMain.handle(
+    'audio:mix',
+    async (
+      event,
+      payload: {
+        tracks: AudioMixTrack[]
+        outputPath: string
+        format?: AudioFileFormat
+        bitrateKbps?: number
+      }
+    ) => {
+      const items = [
+        { inputPath: payload.tracks[0]?.path || '', outputPath: payload.outputPath }
+      ]
+      return runBatchTask(event, items, '混音中', async (item, onProgress, signal) => {
+        const result = await mixAudio(
+          {
+            tracks: payload.tracks,
+            outputPath: item.outputPath,
+            format: payload.format,
+            bitrateKbps: payload.bitrateKbps
+          },
+          onProgress,
+          signal
+        )
+        return { outputPath: result.outputPath, sizeAfter: result.sizeAfter }
+      })
+    }
+  )
+
+  ipcMain.handle(
+    'audio:denoiseBatch',
+    async (
+      event,
+      payload: {
+        items: Array<{ inputPath: string; outputPath: string }>
+        strength: AudioDenoiseStrength
+      }
+    ) => {
+      return runBatchTask(event, payload.items, '降噪中', async (item, onProgress, signal) => {
+        const result = await denoiseAudio(
+          {
+            inputPath: item.inputPath,
+            outputPath: item.outputPath,
+            strength: payload.strength
+          },
+          onProgress,
+          signal
+        )
+        return { outputPath: result.outputPath, sizeAfter: result.sizeAfter }
+      })
+    }
+  )
+
+  ipcMain.handle(
+    'audio:coverBatch',
+    async (
+      event,
+      payload: {
+        items: Array<{ inputPath: string; outputPath: string }>
+        mode: AudioCoverMode
+        coverImagePath?: string
+      }
+    ) => {
+      return runBatchTask(event, payload.items, '处理封面', async (item, onProgress, signal) => {
+        const result = await processAudioCover(
+          {
+            inputPath: item.inputPath,
+            outputPath: item.outputPath,
+            mode: payload.mode,
+            coverImagePath: payload.coverImagePath
+          },
+          onProgress,
+          signal
+        )
+        return { outputPath: result.outputPath, sizeAfter: result.sizeAfter }
+      })
+    }
+  )
+
+  ipcMain.handle(
+    'audio:writeRecordingTemp',
+    (_e, payload: { buffer: ArrayBuffer; ext?: string }) => {
+      return writeRecordingTemp(payload.buffer, payload.ext)
+    }
+  )
+
+  ipcMain.handle(
+    'audio:saveRecording',
+    async (
+      event,
+      payload: {
+        tempInputPath: string
+        outputPath: string
+        format: AudioFileFormat
+        bitrateKbps?: number
+      }
+    ) => {
+      ensureParentDir(payload.outputPath)
+      const items = [{ inputPath: payload.tempInputPath, outputPath: payload.outputPath }]
+      return runBatchTask(event, items, '导出录音', async (item, onProgress, signal) => {
+        const result = await saveRecordingAsAudio(
+          {
+            tempInputPath: item.inputPath,
+            outputPath: item.outputPath,
+            format: payload.format,
+            bitrateKbps: payload.bitrateKbps
+          },
+          onProgress,
+          signal
+        )
+        return { outputPath: result.outputPath, sizeAfter: result.sizeAfter }
       })
     }
   )

@@ -88,11 +88,8 @@ export function AppShell(): React.JSX.Element {
                 <NavLink
                   key={item.to}
                   to={item.to}
-                  end={item.to === '/audio'}
                   className={({ isActive }) =>
-                    `shell__link${item.module === 'audio' ? ' shell__link--muted' : ''}${
-                      isActive ? ' shell__link--active' : ''
-                    }`
+                    `shell__link${isActive ? ' shell__link--active' : ''}`
                   }
                 >
                   {item.label}

@@ -10,9 +10,8 @@
     "skipLibCheck": true,
     "types": ["node"],
     "outDir": "./out",
-    "baseUrl": ".",
     "paths": {
-      "@main/*": ["src/main/*"]
+      "@main/*": ["./src/main/*"]
     }
   },
   "include": [

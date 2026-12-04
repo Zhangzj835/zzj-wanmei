@@ -51,30 +51,13 @@ export function HomePage(): React.JSX.Element {
         </div>
       ) : (
         <div className="home-grid">
-          {tools.map((tool) => {
-            const disabled = tool.module === 'audio'
-            if (disabled) {
-              return (
-                <div
-                  key={tool.to}
-                  className="home-card home-card--disabled"
-                  aria-disabled="true"
-                >
-                  <div className="home-card__eyebrow">{moduleLabels[tool.module]}</div>
-                  <h2 className="home-card__title">{tool.title}</h2>
-                  <p className="home-card__desc">{tool.desc}</p>
-                </div>
-              )
-            }
-
-            return (
-              <Link key={tool.to} to={tool.to} className="home-card">
-                <div className="home-card__eyebrow">{moduleLabels[tool.module]}</div>
-                <h2 className="home-card__title">{tool.title}</h2>
-                <p className="home-card__desc">{tool.desc}</p>
-              </Link>
-            )
-          })}
+          {tools.map((tool) => (
+            <Link key={tool.to} to={tool.to} className="home-card">
+              <div className="home-card__eyebrow">{moduleLabels[tool.module]}</div>
+              <h2 className="home-card__title">{tool.title}</h2>
+              <p className="home-card__desc">{tool.desc}</p>
+            </Link>
+          ))}
         </div>
       )}
     </div>
