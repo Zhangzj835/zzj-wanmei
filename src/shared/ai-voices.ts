@@ -37,7 +37,8 @@ export const AI_VOICE_OPTIONS: Array<AiVoiceOption & { models?: string[] }> = [
   { id: 'diana', label: 'diana 欢快女声', providerId: 'siliconflow' }
 ]
 
-export const VOICE_PREVIEW_TEXT = '你好，这是音色试听，用于确认声音是否符合要求。'
+/** 无官方样音时用于本地预生成试听 MP3 的固定文案 */
+export const VOICE_PREVIEW_TEXT = '你好，我是万媒虚拟数字人'
 
 function modelFamily(model?: string): string {
   const m = (model || '').toLowerCase()

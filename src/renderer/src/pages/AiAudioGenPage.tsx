@@ -3,15 +3,12 @@ import { useLocation } from 'react-router-dom'
 import { PageHeader } from '../components/PageHeader'
 import { ProgressBar } from '../components/ProgressBar'
 import type { TaskHistoryEntry } from '../../../shared/types'
-import {
-  VOICE_PREVIEW_TEXT,
-  defaultVoiceForProvider,
-  voicesForProvider
-} from '../../../shared/ai-voices'
+import { defaultVoiceForProvider, voicesForProvider } from '../../../shared/ai-voices'
 import { AiHistoryPanel } from './ai/AiHistoryPanel'
 import { AiKeyGate } from './ai/AiKeyGate'
 import { modelIdFromInput } from './ai/aiHistoryUtils'
 import { useAiModels } from './ai/useAiModels'
+import { getVoicePreviewUrl, hasVoicePreview } from './ai/voicePreviewUrls'
 import '../styles/components.css'
 
 export function AiAudioGenPage(): React.JSX.Element {
@@ -25,15 +22,15 @@ export function AiAudioGenPage(): React.JSX.Element {
   const [format, setFormat] = useState<'mp3' | 'wav'>('mp3')
   const [outputDir, setOutputDir] = useState('')
   const [outputPath, setOutputPath] = useState<string | null>(null)
-  const [previewPath, setPreviewPath] = useState<string | null>(null)
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [previewing, setPreviewing] = useState(false)
   const [percent, setPercent] = useState(0)
   const [message, setMessage] = useState<{ type: 'ok' | 'err'; text: string } | null>(null)
   const [historyKey, setHistoryKey] = useState(0)
   const previewAudioRef = useRef<HTMLAudioElement | null>(null)
 
   const voiceOptions = useMemo(() => voicesForProvider(providerId, model), [providerId, model])
+  const canPreview = hasVoicePreview(providerId, voice)
 
   useEffect(() => {
     if (incoming) setText(incoming)
@@ -58,13 +55,13 @@ export function AiAudioGenPage(): React.JSX.Element {
   }, [providerId, model, voice])
 
   useEffect(() => {
-    if (!previewPath || !previewAudioRef.current) return
+    if (!previewUrl || !previewAudioRef.current) return
     const el = previewAudioRef.current
     el.load()
     void el.play().catch(() => {
       /* 用户手势限制时忽略 */
     })
-  }, [previewPath])
+  }, [previewUrl])
 
   function restore(entry: TaskHistoryEntry): void {
     const input = entry.input
@@ -83,31 +80,20 @@ export function AiAudioGenPage(): React.JSX.Element {
     setMessage({ type: 'ok', text: '已从历史填入参数与结果' })
   }
 
-  async function previewVoice(): Promise<void> {
-    if (!providerId || !model) {
-      setMessage({ type: 'err', text: '请先选择模型' })
+  function previewVoice(): void {
+    const url = getVoicePreviewUrl(providerId, voice)
+    if (!url) {
+      setMessage({ type: 'err', text: '当前音色暂无预置试听音频' })
       return
     }
-    setPreviewing(true)
     setMessage(null)
-    setPreviewPath(null)
-    try {
-      const result = await window.wanmeiAPI.aiGenerateAudio({
-        providerId,
-        model,
-        text: VOICE_PREVIEW_TEXT,
-        voice,
-        speed,
-        format,
-        preview: true
-      })
-      setPreviewPath(result.outputPath)
-      setMessage({ type: 'ok', text: '音色试听已生成' })
-    } catch (err) {
-      setMessage({ type: 'err', text: err instanceof Error ? err.message : String(err) })
-    } finally {
-      setPreviewing(false)
+    // 同一 URL 再点一次时强制重播
+    if (previewUrl === url && previewAudioRef.current) {
+      previewAudioRef.current.currentTime = 0
+      void previewAudioRef.current.play().catch(() => undefined)
+      return
     }
+    setPreviewUrl(url)
   }
 
   async function run(): Promise<void> {
@@ -142,13 +128,11 @@ export function AiAudioGenPage(): React.JSX.Element {
     }
   }
 
-  const locked = busy || previewing
-
   return (
     <div>
       <PageHeader
         title="AI 音频生成"
-        description="文本转语音（TTS）。可从脚本页「送配音」带入文案；音色支持试听。"
+        description="文本转语音（TTS）。可从脚本页「送配音」带入文案；音色支持本地试听。"
       />
       <AiKeyGate hasAnyKey={hasAnyKey} />
       <section className="panel">
@@ -158,7 +142,7 @@ export function AiAudioGenPage(): React.JSX.Element {
             id="ai-aud-model"
             value={selectedModelId}
             onChange={(e) => setSelectedModelId(e.target.value)}
-            disabled={locked}
+            disabled={busy}
           >
             {availableModels.map((m) => (
               <option key={m.id} value={m.id}>
@@ -174,7 +158,7 @@ export function AiAudioGenPage(): React.JSX.Element {
             rows={8}
             value={text}
             onChange={(e) => setText(e.target.value)}
-            disabled={locked}
+            disabled={busy}
           />
         </div>
         <div className="field__row">
@@ -186,9 +170,9 @@ export function AiAudioGenPage(): React.JSX.Element {
                 value={voice}
                 onChange={(e) => {
                   setVoice(e.target.value)
-                  setPreviewPath(null)
+                  setPreviewUrl(null)
                 }}
-                disabled={locked || !voiceOptions.length}
+                disabled={busy || !voiceOptions.length}
               >
                 {voiceOptions.map((v) => (
                   <option key={v.id} value={v.id}>
@@ -199,21 +183,25 @@ export function AiAudioGenPage(): React.JSX.Element {
               <button
                 type="button"
                 className="btn btn--secondary"
-                disabled={locked || !hasAnyKey || !providerId}
-                onClick={() => void previewVoice()}
+                disabled={busy || !canPreview}
+                onClick={() => previewVoice()}
               >
-                {previewing ? '试听中…' : '试听'}
+                试听
               </button>
             </div>
-            {previewPath ? (
+            {previewUrl ? (
               <audio
                 ref={previewAudioRef}
                 controls
-                src={`file://${previewPath}`}
+                src={previewUrl}
                 style={{ display: 'block', marginTop: 8, maxWidth: '100%' }}
               />
             ) : (
-              <p className="field-hint">点击「试听」用短句合成当前音色，确认后再正式生成。</p>
+              <p className="field-hint">
+                {canPreview
+                  ? '点击「试听」播放当前音色的预置样音（不调用 API）。'
+                  : '当前音色暂无预置试听音频。'}
+              </p>
             )}
           </div>
           <div className="field">
@@ -226,7 +214,7 @@ export function AiAudioGenPage(): React.JSX.Element {
               step={0.1}
               value={speed}
               onChange={(e) => setSpeed(Number(e.target.value) || 1)}
-              disabled={locked}
+              disabled={busy}
             />
           </div>
           <div className="field">
@@ -235,7 +223,7 @@ export function AiAudioGenPage(): React.JSX.Element {
               id="ai-aud-fmt"
               value={format}
               onChange={(e) => setFormat(e.target.value as 'mp3' | 'wav')}
-              disabled={locked}
+              disabled={busy}
             >
               <option value="mp3">MP3</option>
               <option value="wav">WAV</option>
@@ -249,7 +237,7 @@ export function AiAudioGenPage(): React.JSX.Element {
             <button
               type="button"
               className="btn btn--secondary"
-              disabled={locked}
+              disabled={busy}
               onClick={() =>
                 void window.wanmeiAPI.openDirectoryDialog().then((d) => d && setOutputDir(d))
               }
@@ -261,7 +249,7 @@ export function AiAudioGenPage(): React.JSX.Element {
         <button
           type="button"
           className="btn btn--primary"
-          disabled={locked || !hasAnyKey}
+          disabled={busy || !hasAnyKey}
           onClick={() => void run()}
         >
           {busy ? '生成中…' : '生成配音'}
