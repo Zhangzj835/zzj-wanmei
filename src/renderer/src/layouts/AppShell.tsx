@@ -1,61 +1,72 @@
-import { NavLink, Outlet } from 'react-router-dom'
-import { useEffect, useState } from 'react'
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
+import { useEffect, useMemo, useState } from 'react'
 import type { AuthSession } from '../../../shared/types'
+import wanmeiLogo from '../assets/wanmei-logo.svg'
+import {
+  audioTools,
+  getModuleFromPath,
+  imageTools,
+  moduleDefaults,
+  type ToolItem,
+  type ToolModule,
+  videoTools
+} from '../nav/tools'
 import './AppShell.css'
 
-const navItems = [
-  { to: '/', label: '总览', end: true },
-  { to: '/video/resolution', label: '改分辨率' },
-  { to: '/video/compress', label: '视频压缩' },
-  { to: '/video/clone', label: '克隆视频' },
-  { to: '/image', label: '图片（即将推出）', disabled: false },
-  { to: '/audio', label: '音频（即将推出）', disabled: false }
+const moduleTabs: Array<{ id: 'overview' | ToolModule; label: string; to: string }> = [
+  { id: 'overview', label: '总览', to: '/' },
+  { id: 'video', label: '视频', to: moduleDefaults.video },
+  { id: 'image', label: '图片', to: moduleDefaults.image },
+  { id: 'audio', label: '音频', to: moduleDefaults.audio }
 ]
+
+const sidebarByModule: Record<ToolModule, ToolItem[]> = {
+  video: videoTools,
+  image: imageTools,
+  audio: audioTools
+}
 
 export function AppShell(): React.JSX.Element {
   const [session, setSession] = useState<AuthSession | null>(null)
+  const location = useLocation()
+  const activeModule = useMemo(
+    () => getModuleFromPath(location.pathname),
+    [location.pathname]
+  )
+  const sidebarItems =
+    activeModule === 'overview' ? [] : sidebarByModule[activeModule]
+  const showSidebar = sidebarItems.length > 0
 
   useEffect(() => {
     void window.wanmeiAPI.getSession().then(setSession)
   }, [])
 
   return (
-    <div className="shell">
-      <aside className="shell__sidebar" aria-label="主导航">
-        <div className="shell__brand">
-          <div className="shell__logo" aria-hidden="true" />
+    <div className={`shell${showSidebar ? '' : ' shell--overview'}`}>
+      <header className="shell__top">
+        <Link to="/" className="shell__brand" aria-label="万媒总览">
+          <img className="shell__logo" src={wanmeiLogo} alt="" width={40} height={40} />
           <div>
             <div className="shell__title">万媒</div>
             <div className="shell__subtitle">多媒体工具台</div>
           </div>
-        </div>
+        </Link>
 
-        <nav className="shell__nav">
-          <p className="shell__section">视频</p>
-          {navItems.slice(0, 4).map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.end}
-              className={({ isActive }) =>
-                `shell__link${isActive ? ' shell__link--active' : ''}`
-              }
-            >
-              {item.label}
-            </NavLink>
-          ))}
-          <p className="shell__section">更多</p>
-          {navItems.slice(4).map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              className={({ isActive }) =>
-                `shell__link shell__link--muted${isActive ? ' shell__link--active' : ''}`
-              }
-            >
-              {item.label}
-            </NavLink>
-          ))}
+        <nav className="shell__tabs" aria-label="模块切换">
+          {moduleTabs.map((tab) => {
+            const isActive = activeModule === tab.id
+            const to = isActive ? location.pathname : tab.to
+            return (
+              <Link
+                key={tab.id}
+                to={to}
+                className={`shell__tab${isActive ? ' shell__tab--active' : ''}`}
+                aria-current={isActive ? 'page' : undefined}
+              >
+                {tab.label}
+              </Link>
+            )
+          })}
         </nav>
 
         <div className="shell__account">
@@ -64,11 +75,37 @@ export function AppShell(): React.JSX.Element {
             账户登录（预留）
           </button>
         </div>
-      </aside>
+      </header>
 
-      <main className="shell__main">
-        <Outlet />
-      </main>
+      <div className="shell__body">
+        {showSidebar ? (
+          <aside className="shell__sidebar" aria-label="功能导航">
+            <nav className="shell__nav">
+              <p className="shell__section">
+                {moduleTabs.find((tab) => tab.id === activeModule)?.label}
+              </p>
+              {sidebarItems.map((item) => (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  end={item.to === '/audio'}
+                  className={({ isActive }) =>
+                    `shell__link${item.module === 'audio' ? ' shell__link--muted' : ''}${
+                      isActive ? ' shell__link--active' : ''
+                    }`
+                  }
+                >
+                  {item.label}
+                </NavLink>
+              ))}
+            </nav>
+          </aside>
+        ) : null}
+
+        <main className="shell__main">
+          <Outlet />
+        </main>
+      </div>
     </div>
   )
 }

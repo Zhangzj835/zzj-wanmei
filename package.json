@@ -12,12 +12,16 @@
     "build:win": "npm run build && electron-builder --win",
     "build:mac": "npm run build && electron-builder --mac",
     "typecheck": "tsc --noEmit -p tsconfig.web.json && tsc --noEmit -p tsconfig.node.json",
-    "ffmpeg:fetch": "node scripts/fetch-ffmpeg.mjs"
+    "ffmpeg:fetch": "node scripts/fetch-ffmpeg.mjs",
+    "icons:generate": "node scripts/generate-icons.mjs"
   },
   "dependencies": {
+    "@uptotec/background-removal-node": "^1.4.9",
+    "png-to-ico": "^3.0.2",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "react-router-dom": "^7.1.0"
+    "react-router-dom": "^7.1.0",
+    "sharp": "^0.35.6"
   },
   "devDependencies": {
     "@ffmpeg-installer/ffmpeg": "^1.1.0",
@@ -38,17 +42,41 @@
     "executableName": "wanmei",
     "artifactName": "wanmei-${version}-${os}-${arch}.${ext}",
     "directories": {
-      "output": "release"
+      "output": "release",
+      "buildResources": "build"
     },
+    "icon": "build/icon.png",
     "files": [
-      "out/**/*"
+      "out/**/*",
+      "package.json",
+      "node_modules/sharp/**/*",
+      "node_modules/@img/**/*",
+      "node_modules/png-to-ico/**/*",
+      "node_modules/pngjs/**/*",
+      "node_modules/minimist/**/*",
+      "node_modules/@uptotec/background-removal-node/**/*",
+      "node_modules/onnxruntime-node/**/*",
+      "node_modules/jimp/**/*",
+      "node_modules/lodash/**/*",
+      "node_modules/ndarray/**/*",
+      "node_modules/zod/**/*"
+    ],
+    "asarUnpack": [
+      "**/node_modules/sharp/**/*",
+      "**/node_modules/@img/**/*",
+      "**/node_modules/onnxruntime-node/**/*"
     ],
     "win": {
       "target": [
         "nsis"
       ],
+      "icon": "build/icon.ico",
       "signAndEditExecutable": false,
       "extraResources": [
+        {
+          "from": "resources/icon.png",
+          "to": "icon.png"
+        },
         {
           "from": "resources/ffmpeg/win32-x64",
           "to": "ffmpeg",
@@ -62,9 +90,14 @@
       "target": [
         "dmg"
       ],
+      "icon": "build/icon.png",
       "category": "public.app-category.productivity",
       "identity": null,
       "extraResources": [
+        {
+          "from": "resources/icon.png",
+          "to": "icon.png"
+        },
         {
           "from": "resources/ffmpeg/darwin-${arch}",
           "to": "ffmpeg",
@@ -82,7 +115,10 @@
       "perMachine": false,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "万媒"
+      "shortcutName": "万媒",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "installerHeaderIcon": "build/icon.ico"
     }
   }
 }

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" role="img" aria-label="Wanmei">
+  <defs>
+    <linearGradient id="wm-bg" x1="8" y1="4" x2="56" y2="60" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#14B8A6"/>
+      <stop offset="0.55" stop-color="#0F766E"/>
+      <stop offset="1" stop-color="#334155"/>
+    </linearGradient>
+    <linearGradient id="wm-mark" x1="18" y1="14" x2="46" y2="50" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#F0FDFA"/>
+      <stop offset="1" stop-color="#99F6E4"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#wm-bg)"/>
+  <rect x="15" y="15" width="34" height="24" rx="5" stroke="url(#wm-mark)" stroke-width="2.5" fill="none"/>
+  <path d="M28 20.5v13L40 27 28 20.5Z" fill="url(#wm-mark)"/>
+  <path d="M17 48c2.4-3.4 4.8-5.1 7.2-5.1S29 44.6 31.4 48 36.2 53.1 38.6 53.1 43.4 51.4 45.8 48 50.6 42.9 53 42.9" stroke="url(#wm-mark)" stroke-width="2.5" stroke-linecap="round" fill="none"/>
+</svg>

@@ -1,7 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import { PageHeader } from '../components/PageHeader'
 import { ProgressBar } from '../components/ProgressBar'
-import type { BatchItemResult, VideoInfo } from '../../../shared/types'
+import type {
+  BatchItemResult,
+  CloneMode,
+  GpuCapabilities,
+  VideoInfo
+} from '../../../shared/types'
+import { recommendDropFrameCount } from '../../../shared/types'
 import '../styles/components.css'
 
 interface FileEntry {
@@ -17,12 +23,23 @@ function baseName(p: string): string {
 export function ClonePage(): React.JSX.Element {
   const [files, setFiles] = useState<FileEntry[]>([])
   const [outputDir, setOutputDir] = useState('')
+  const [mode, setMode] = useState<CloneMode>('metadata')
+  const [dropFrameCount, setDropFrameCount] = useState(5)
+  const [useGpu, setUseGpu] = useState(true)
+  const [gpu, setGpu] = useState<GpuCapabilities | null>(null)
   const [running, setRunning] = useState(false)
   const [progress, setProgress] = useState(0)
   const [progressLabel, setProgressLabel] = useState('')
   const [taskId, setTaskId] = useState<string | null>(null)
   const [results, setResults] = useState<BatchItemResult[]>([])
   const [message, setMessage] = useState<{ type: 'ok' | 'err'; text: string } | null>(null)
+
+  useEffect(() => {
+    void window.wanmeiAPI.getGpuCapabilities().then((caps) => {
+      setGpu(caps)
+      setUseGpu(caps.recommendGpu)
+    })
+  }, [])
 
   useEffect(() => {
     return window.wanmeiAPI.onTaskProgress((p) => {
@@ -45,7 +62,28 @@ export function ClonePage(): React.JSX.Element {
     })
   }, [taskId])
 
-  const canStart = useMemo(() => files.some((f) => f.info) && !running, [files, running])
+  const recommend = useMemo(() => {
+    const counts = files
+      .map((f) => f.info?.frameCount ?? 0)
+      .filter((n) => n > 0)
+    if (!counts.length) return recommendDropFrameCount(0)
+    const avg = Math.round(counts.reduce((a, b) => a + b, 0) / counts.length)
+    return recommendDropFrameCount(avg)
+  }, [files])
+
+  const frameSummary = useMemo(() => {
+    const infos = files.map((f) => f.info).filter((i): i is VideoInfo => Boolean(i))
+    if (!infos.length) return null
+    const min = Math.min(...infos.map((i) => i.frameCount))
+    const max = Math.max(...infos.map((i) => i.frameCount))
+    return { min, max, count: infos.length }
+  }, [files])
+
+  const canStart = useMemo(() => {
+    if (!files.some((f) => f.info) || running) return false
+    if (mode === 'dropFrames') return dropFrameCount >= 1
+    return true
+  }, [files, running, mode, dropFrameCount])
 
   async function pickInputs(): Promise<void> {
     setMessage(null)
@@ -67,6 +105,14 @@ export function ClonePage(): React.JSX.Element {
       }
     }
     setFiles(entries)
+
+    const counts = entries
+      .map((f) => f.info?.frameCount ?? 0)
+      .filter((n) => n > 0)
+    if (counts.length) {
+      const avg = Math.round(counts.reduce((a, b) => a + b, 0) / counts.length)
+      setDropFrameCount(recommendDropFrameCount(avg))
+    }
   }
 
   function removeFile(path: string): void {
@@ -76,6 +122,10 @@ export function ClonePage(): React.JSX.Element {
   async function pickOutputDir(): Promise<void> {
     const dir = await window.wanmeiAPI.openDirectoryDialog()
     if (dir) setOutputDir(dir)
+  }
+
+  function applyRecommend(): void {
+    setDropFrameCount(recommend)
   }
 
   async function start(): Promise<void> {
@@ -97,7 +147,12 @@ export function ClonePage(): React.JSX.Element {
         items.push({ inputPath: file.path, outputPath })
       }
 
-      const batch = await window.wanmeiAPI.cloneBatch({ items })
+      const batch = await window.wanmeiAPI.cloneBatch({
+        items,
+        mode,
+        dropFrameCount: mode === 'dropFrames' ? dropFrameCount : undefined,
+        useGpu: mode === 'dropFrames' ? useGpu : undefined
+      })
       setTaskId(batch.taskId)
       setResults(batch.results)
       setProgress(100)
@@ -123,7 +178,7 @@ export function ClonePage(): React.JSX.Element {
     <div>
       <PageHeader
         title="克隆视频"
-        description="支持批量克隆。改写元数据生成新文件，默认流复制；完成后展示每个文件的 MD5 对比。"
+        description="支持批量克隆。可选「修改元数据」流复制，或「抽帧」均匀丢弃若干帧并重编码；完成后展示每个文件的 MD5 对比。"
       />
 
       <section className="panel">
@@ -145,7 +200,7 @@ export function ClonePage(): React.JSX.Element {
                   <div className="file-list__name">{baseName(f.path)}</div>
                   <div className="file-list__meta">
                     {f.info
-                      ? `${f.info.width}×${f.info.height} · ${(f.info.size / (1024 * 1024)).toFixed(2)} MB`
+                      ? `${f.info.width}×${f.info.height} · ${(f.info.size / (1024 * 1024)).toFixed(2)} MB · ${f.info.frameCount || '?'} 帧${f.info.fps ? ` · ${f.info.fps} fps` : ''}`
                       : f.error || '无法读取'}
                   </div>
                 </div>
@@ -163,6 +218,74 @@ export function ClonePage(): React.JSX.Element {
         ) : null}
 
         <div className="field">
+          <label htmlFor="clone-mode">克隆类型</label>
+          <select
+            id="clone-mode"
+            value={mode}
+            disabled={running}
+            onChange={(e) => setMode(e.target.value as CloneMode)}
+          >
+            <option value="metadata">修改元数据</option>
+            <option value="dropFrames">抽帧</option>
+          </select>
+          <p className="field-hint">
+            {mode === 'metadata'
+              ? '改写元数据并流复制，速度快，画面与音轨不变。'
+              : '沿时间轴均匀丢弃指定数量的帧并重编码，画面几乎不变但文件内容不同。'}
+          </p>
+        </div>
+
+        {mode === 'dropFrames' ? (
+          <>
+            <div className="field" style={{ maxWidth: 320 }}>
+              <label htmlFor="clone-drop-count">抽帧数量</label>
+              <div className="field__row">
+                <input
+                  id="clone-drop-count"
+                  type="number"
+                  min={1}
+                  max={500}
+                  step={1}
+                  value={dropFrameCount}
+                  disabled={running}
+                  onChange={(e) => setDropFrameCount(Math.max(1, Number(e.target.value) || 1))}
+                />
+                <button
+                  type="button"
+                  className="btn btn--secondary"
+                  disabled={running}
+                  onClick={applyRecommend}
+                >
+                  应用推荐
+                </button>
+              </div>
+              <p className="field-hint">
+                推荐抽取 {recommend} 帧
+                {frameSummary
+                  ? frameSummary.min === frameSummary.max
+                    ? `（基于 ${frameSummary.min} 总帧）`
+                    : `（基于所选视频约 ${frameSummary.min}–${frameSummary.max} 总帧）`
+                  : '（选择视频后按总帧数估算）'}
+                。处理时会对每个文件自动限制在「总帧数 − 1」以内。
+              </p>
+            </div>
+
+            <label className="checkbox">
+              <input
+                type="checkbox"
+                checked={useGpu}
+                disabled={running || !gpu?.recommendGpu}
+                onChange={(e) => setUseGpu(e.target.checked)}
+              />
+              使用 GPU 加速编码
+              {gpu?.recommendGpu
+                ? `（${gpu.preferredEncoder}）`
+                : '（当前不可用，将使用 CPU）'}
+            </label>
+          </>
+        ) : null}
+
+        <div className="field" style={{ marginTop: mode === 'dropFrames' ? 16 : 0 }}>
           <label htmlFor="clone-outdir">输出目录（可选，默认与各源文件同目录）</label>
           <div className="field__row">
             <input
