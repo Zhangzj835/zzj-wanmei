@@ -20,5 +20,9 @@
     "src/preload/**/*",
     "src/shared/**/*"
   ],
-  "exclude": ["src/preload/**/*.d.ts"]
+  "exclude": [
+    "src/preload/**/*.d.ts",
+    "src/main/**/*.test.ts",
+    "src/main/services/ai/__tests__/**"
+  ]
 }

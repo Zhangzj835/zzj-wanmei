@@ -1,4 +1,4 @@
-export type ToolModule = 'video' | 'image' | 'audio'
+export type ToolModule = 'video' | 'image' | 'audio' | 'ai'
 
 export interface ToolItem {
   to: string
@@ -301,24 +301,70 @@ export const audioTools: ToolItem[] = [
   }
 ]
 
-export const allTools: ToolItem[] = [...videoTools, ...imageTools, ...audioTools]
+export const aiTools: ToolItem[] = [
+  {
+    to: '/ai/script',
+    label: '脚本编写',
+    title: 'AI 脚本编写',
+    desc: '按选题生成大纲、分镜或口播稿，可导出 Markdown。',
+    module: 'ai',
+    keywords: ['脚本', '分镜', '口播', '文案', 'Chat']
+  },
+  {
+    to: '/ai/image',
+    label: '图片生成',
+    title: 'AI 图片生成',
+    desc: '文生图，支持通义万相 / OpenAI / SiliconFlow 等。',
+    module: 'ai',
+    keywords: ['文生图', '绘图', 'AI图']
+  },
+  {
+    to: '/ai/audio',
+    label: '音频生成',
+    title: 'AI 音频生成',
+    desc: '文本转语音配音，可调音色与语速。',
+    module: 'ai',
+    keywords: ['TTS', '配音', '语音合成']
+  },
+  {
+    to: '/ai/video',
+    label: '视频生成',
+    title: 'AI 视频生成',
+    desc: '文生 / 图生短视频（可灵、通义万相视频）。',
+    module: 'ai',
+    keywords: ['文生视频', '可灵', '万相']
+  },
+  {
+    to: '/ai/dewatermark',
+    label: '去水印',
+    title: '去水印',
+    desc: '框选区域去除固定水印/台标（仅处理您有权编辑的素材）。',
+    module: 'ai',
+    keywords: ['去水印', 'delogo', '台标']
+  }
+]
+
+export const allTools: ToolItem[] = [...videoTools, ...imageTools, ...audioTools, ...aiTools]
 
 export const moduleDefaults: Record<ToolModule, string> = {
   video: '/video/resolution',
   image: '/image/convert',
-  audio: '/audio/convert'
+  audio: '/audio/convert',
+  ai: '/ai/script'
 }
 
 export const moduleLabels: Record<ToolModule, string> = {
   video: '视频',
   image: '图片',
-  audio: '音频'
+  audio: '音频',
+  ai: 'AI'
 }
 
 export function getModuleFromPath(pathname: string): 'overview' | ToolModule {
   if (pathname.startsWith('/video')) return 'video'
   if (pathname.startsWith('/image')) return 'image'
   if (pathname.startsWith('/audio')) return 'audio'
+  if (pathname.startsWith('/ai')) return 'ai'
   return 'overview'
 }
 

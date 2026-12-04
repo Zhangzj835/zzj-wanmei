@@ -13,7 +13,7 @@ export function HomePage(): React.JSX.Element {
     <div>
       <PageHeader
         title="总览"
-        description="本地多媒体处理工具。在此搜索并进入视频、图片、音频能力；也可通过顶部 Tab 切换模块。"
+        description="本地多媒体处理与 AI 创作。搜索并进入视频、图片、音频、AI 能力；也可通过顶部 Tab 切换模块。"
       />
 
       <div className="home-search">

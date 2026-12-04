@@ -1,6 +1,6 @@
 # 万媒
 
-本地多媒体处理 PC 客户端（Electron + React + FFmpeg / Sharp）。支持视频、图片、独立音频批量工具；联网登录已预留 Auth 接口（当前为本地访客模式）。
+本地多媒体处理 + AI 创作 PC 客户端（Electron + React + FFmpeg / Sharp）。支持视频、图片、独立音频批量工具，以及 AI 脚本 / 图音视频生成与去水印。API Key 可自备；账号代理（自建后端）已预留。
 
 ## 功能一览
 
@@ -42,6 +42,18 @@
 - 专辑封面（嵌入 / 导出 / 清除）
 - 麦克风录音并导出
 
+### AI（v0.2.0）
+
+- 脚本编写（DeepSeek / 通义千问 / OpenAI）
+- 图片生成（通义万相 / OpenAI / SiliconFlow）
+- 音频生成 TTS（OpenAI / 通义）
+- 视频生成（可灵 / 通义万相视频）
+- 去水印（本地 FFmpeg delogo，框选区域）
+
+在 **设置 → AI 凭证** 填写各厂商 API Key（本机加密存储）。也可配置 `apiBaseUrl` 登录后走账号代理（`preferAccount`）。
+
+手动验收清单见 [docs/qa-v0.2.0.md](docs/qa-v0.2.0.md)。
+
 ## 下载安装包
 
 前往 GitHub Releases 直接下载已打包安装包（Windows / macOS）：
@@ -80,16 +92,17 @@ npm run dev
 | `npm run build:mac` | 打包 macOS dmg |
 | `npm run ffmpeg:fetch` | 拉取内置 FFmpeg |
 | `npm run typecheck` | TypeScript 类型检查 |
+| `npm run test` | AI 层 Vitest 单测 |
 
-> Windows 打包已设置 `signAndEditExecutable: false`，避免未开启「开发人员模式」时因创建符号链接失败。本地开发未配置代码签名。NSIS 安装包支持选择安装目录（非一键安装）。
+> Windows 打包保持 `signAndEditExecutable: false`（避免未开「开发人员模式」时符号链接失败），通过 `scripts/after-pack.mjs` 用 rcedit 写入 `build/icon.ico` 到 exe；窗口图标来自打包进 `resources` 的 `icon.png`。`build:win` / `build:mac` 会先跑 `icons:generate`。NSIS 支持自选安装目录。
 
 ## 设置与历史
 
-顶栏「设置」可配置默认输出目录、GPU 默认偏好，并查看最近批量任务（本地 JSON，无需登录）。多数工具页支持拖放选文件。
+顶栏「设置」可配置默认输出目录、GPU、AI Key / 凭证路由、apiBaseUrl 与登录，并查看最近任务（本地 JSON）。多数工具页支持拖放选文件。
 
-## 登录预留
+## 登录与代理
 
-`src/main/services/auth.ts` 提供 `getSession` / `login` / `logout` 与 `apiBaseUrl` 配置位。第一版固定为本地访客模式，UI 账户入口已禁用。
+`src/main/services/auth.ts` 支持 `POST {apiBaseUrl}/v1/auth/login`。未配置后端时保持访客模式，不影响自备 Key。账号代理契约：`/v1/chat`、`/v1/images`、`/v1/audio`、`/v1/videos` 等（OpenAI 兼容风格）。
 
 ## UI 设计
 

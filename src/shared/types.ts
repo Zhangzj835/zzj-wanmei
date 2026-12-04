@@ -201,12 +201,19 @@ export interface VideoGifResult {
   duration: number
 }
 
+/** AI 凭证路由：自备 Key 优先，或登录账号代理优先 */
+export type AiCredentialMode = 'preferUserKey' | 'preferAccount'
+
 /** 用户本地设置（不依赖登录） */
 export interface UserSettings {
   /** 默认输出目录；空表示各工具仍输出到源文件旁 */
   defaultOutputDir: string
   /** 有 GPU 时是否默认勾选 GPU */
   preferGpu: boolean
+  /** AI 凭证路由偏好 */
+  aiCredentialMode: AiCredentialMode
+  /** 各能力默认模型 id（provider:model） */
+  aiDefaultModels: Partial<Record<AiCapability, string>>
 }
 
 export interface TaskHistoryEntry {
@@ -219,6 +226,12 @@ export interface TaskHistoryEntry {
   failCount: number
   /** 首个成功输出路径，便于打开位置 */
   revealPath?: string
+  /** AI 等任务的请求侧数据（提示词、参数等，可 JSON 序列化） */
+  input?: Record<string, unknown>
+  /** AI 等任务的结果侧数据（文本、输出路径等，可 JSON 序列化） */
+  output?: Record<string, unknown>
+  /** 失败时的错误摘要 */
+  error?: string
 }
 
 /** fixedWidth：固定宽度，高度按原比例；exact：宽高都按设定值 */
@@ -329,10 +342,187 @@ export interface AuthSession {
   userId: string | null
   displayName: string
   mode: 'guest' | 'online'
+  /** 登录后访问自建后端的 Bearer token；guest 为 null */
+  accessToken: string | null
 }
 
 export interface AppConfig {
   apiBaseUrl: string
+}
+
+// ——— AI 能力层 ———
+
+export type AiProviderId =
+  | 'openai'
+  | 'deepseek'
+  | 'dashscope'
+  | 'siliconflow'
+  | 'kling'
+  | 'wanmei'
+
+export type AiCapability = 'chat' | 'image' | 'audio' | 'video' | 'inpaint'
+
+export type AiJobStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled'
+
+export interface AiProviderStatus {
+  id: AiProviderId
+  label: string
+  capabilities: AiCapability[]
+  configured: boolean
+  /** 仅在已配置时可能有掩码提示，永不回完整 Key */
+  keyHint?: string
+}
+
+export interface AiModelOption {
+  id: string
+  label: string
+  providerId: AiProviderId
+  capability: AiCapability
+}
+
+export interface AiChatMessage {
+  role: 'system' | 'user' | 'assistant'
+  content: string
+}
+
+export interface AiChatRequest {
+  providerId: AiProviderId
+  model: string
+  messages: AiChatMessage[]
+  temperature?: number
+  stream?: boolean
+}
+
+export interface AiChatResult {
+  text: string
+  model: string
+  providerId: AiProviderId
+}
+
+export type AiScriptTemplate = 'outline' | 'shotlist' | 'voiceover' | 'full'
+
+export interface AiScriptGenerateRequest {
+  providerId: AiProviderId
+  model: string
+  topic: string
+  template: AiScriptTemplate
+  durationSec?: number
+  style?: string
+  extra?: string
+}
+
+export interface AiScriptGenerateResult {
+  markdown: string
+  outputPath?: string
+  model: string
+  providerId: AiProviderId
+}
+
+export interface AiImageGenerateRequest {
+  providerId: AiProviderId
+  model: string
+  prompt: string
+  negativePrompt?: string
+  size?: string
+  n?: number
+  seed?: number
+  referenceImagePath?: string
+  outputDir?: string
+}
+
+export interface AiImageGenerateResult {
+  outputPaths: string[]
+  jobId: string
+}
+
+export interface AiAudioGenerateRequest {
+  providerId: AiProviderId
+  model: string
+  text: string
+  voice?: string
+  speed?: number
+  format?: 'mp3' | 'wav'
+  outputDir?: string
+  /** 音色试听：不写入任务历史 */
+  preview?: boolean
+}
+
+export interface AiVoiceOption {
+  id: string
+  label: string
+  providerId: AiProviderId
+}
+
+export interface AiAudioGenerateResult {
+  outputPath: string
+  jobId: string
+}
+
+export interface AiVideoGenerateRequest {
+  providerId: AiProviderId
+  model: string
+  prompt: string
+  /** 图生视频参考图 */
+  imagePath?: string
+  durationSec?: number
+  aspectRatio?: string
+  outputDir?: string
+}
+
+export interface AiVideoGenerateResult {
+  outputPath: string
+  jobId: string
+}
+
+export interface AiDewatermarkRegion {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+export interface AiDewatermarkRequest {
+  inputPath: string
+  outputPath: string
+  region: AiDewatermarkRegion
+  /** 视频抽帧间隔（秒），默认 1；图片忽略 */
+  sampleStepSec?: number
+  /** 优先使用 AI inpaint；默认 false 走本地 delogo */
+  preferAiInpaint?: boolean
+  providerId?: AiProviderId
+  model?: string
+}
+
+export interface AiDewatermarkResult {
+  outputPath: string
+  jobId: string
+  method: 'delogo' | 'ai-inpaint'
+}
+
+export interface AiJob {
+  id: string
+  tool: string
+  label: string
+  status: AiJobStatus
+  percent: number
+  message?: string
+  outputPath?: string
+  outputPaths?: string[]
+  error?: string
+  startedAt: number
+  finishedAt?: number
+  providerId?: AiProviderId
+  /** 提交时的请求快照 */
+  input?: Record<string, unknown>
+  /** 完成后的结果快照 */
+  output?: Record<string, unknown>
+}
+
+export interface AiPingResult {
+  ok: boolean
+  providerId: AiProviderId
+  message: string
+  latencyMs?: number
 }
 
 export type ResolutionPreset = '1080p' | '720p' | '480p' | 'custom'

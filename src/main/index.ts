@@ -33,6 +33,8 @@ import { previewVideoFrame } from './services/video-frame-preview'
 import { getUserSettings, setUserSettings } from './services/user-settings'
 import { addTaskHistory, clearTaskHistory, listTaskHistory } from './services/task-history'
 import { cancelBatchTask, runBatchTask } from './services/batch-runner'
+import { registerAiIpc } from './services/ai/register-ipc'
+import { cancelAiJob } from './services/ai/ai-job-runner'
 import { detectGpuCapabilities } from './services/gpu'
 import { probeImage } from './services/image-probe'
 import { convertImage, defaultImageConvertOutputPath } from './services/image-convert'
@@ -738,6 +740,9 @@ function registerIpc(): void {
         successCount: number
         failCount: number
         revealPath?: string
+        input?: Record<string, unknown>
+        output?: Record<string, unknown>
+        error?: string
       }
     ) => addTaskHistory(entry)
   )
@@ -1533,7 +1538,13 @@ function registerIpc(): void {
     }
   )
 
-  ipcMain.handle('task:cancel', (_e, taskId: string) => cancelBatchTask(taskId))
+  ipcMain.handle('task:cancel', (_e, taskId: string) => {
+    const batch = cancelBatchTask(taskId)
+    const ai = cancelAiJob(taskId)
+    return batch || ai
+  })
+
+  registerAiIpc()
 
   ipcMain.handle('auth:getSession', () => getSession())
   ipcMain.handle('auth:getConfig', () => getConfig())

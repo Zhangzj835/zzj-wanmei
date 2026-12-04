@@ -449,3 +449,80 @@
   font-size: 1.05rem;
   font-weight: 700;
 }
+
+.ai-result-pre {
+  margin: 0;
+  padding: var(--space-md);
+  max-height: 480px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  background: #0f172a;
+  color: #e2e8f0;
+  border-radius: var(--radius-md, 8px);
+}
+
+.ai-history-list {
+  max-height: 420px;
+}
+
+.ai-history-item {
+  align-items: flex-start;
+}
+
+.ai-history-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.ai-history-detail {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ai-history-block__title {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--color-muted-foreground);
+  margin-bottom: 4px;
+}
+
+.ai-history-pre {
+  margin: 0;
+  padding: 10px 12px;
+  max-height: 220px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  background: #f8fafc;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md, 8px);
+  color: #0f172a;
+}
+
+.ai-history-paths {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ai-history-paths li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.82rem;
+}

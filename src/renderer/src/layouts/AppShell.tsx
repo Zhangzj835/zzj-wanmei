@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { AuthSession } from '../../../shared/types'
 import wanmeiLogo from '../assets/wanmei-logo.svg'
 import {
+  aiTools,
   audioTools,
   getModuleFromPath,
   imageTools,
@@ -17,13 +18,15 @@ const moduleTabs: Array<{ id: 'overview' | ToolModule; label: string; to: string
   { id: 'overview', label: '总览', to: '/' },
   { id: 'video', label: '视频', to: moduleDefaults.video },
   { id: 'image', label: '图片', to: moduleDefaults.image },
-  { id: 'audio', label: '音频', to: moduleDefaults.audio }
+  { id: 'audio', label: '音频', to: moduleDefaults.audio },
+  { id: 'ai', label: 'AI', to: moduleDefaults.ai }
 ]
 
 const sidebarByModule: Record<ToolModule, ToolItem[]> = {
   video: videoTools,
   image: imageTools,
-  audio: audioTools
+  audio: audioTools,
+  ai: aiTools
 }
 
 export function AppShell(): React.JSX.Element {
@@ -74,9 +77,9 @@ export function AppShell(): React.JSX.Element {
             设置
           </Link>
           <div className="shell__account-name">{session?.displayName ?? '访客'}</div>
-          <button type="button" className="shell__account-btn" disabled title="后续版本开放">
-            账户登录（预留）
-          </button>
+          <Link to="/settings" className="shell__account-btn" title="在设置中配置 Key 或登录账号代理">
+            账户 / AI Key
+          </Link>
         </div>
       </header>
 

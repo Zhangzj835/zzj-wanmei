@@ -1,5 +1,21 @@
 import { contextBridge, ipcRenderer, IpcRendererEvent } from 'electron'
 import type {
+  AiAudioGenerateRequest,
+  AiAudioGenerateResult,
+  AiCapability,
+  AiDewatermarkRequest,
+  AiDewatermarkResult,
+  AiImageGenerateRequest,
+  AiImageGenerateResult,
+  AiJob,
+  AiModelOption,
+  AiPingResult,
+  AiProviderId,
+  AiProviderStatus,
+  AiScriptGenerateRequest,
+  AiScriptGenerateResult,
+  AiVideoGenerateRequest,
+  AiVideoGenerateResult,
   AudioCoverMode,
   AudioDenoiseStrength,
   AudioEqPreset,
@@ -232,6 +248,9 @@ export interface WanmeiAPI {
     successCount: number
     failCount: number
     revealPath?: string
+    input?: Record<string, unknown>
+    output?: Record<string, unknown>
+    error?: string
   }) => Promise<TaskHistoryEntry>
   clearTaskHistory: () => Promise<boolean>
   imageConvertBatch: (payload: {
@@ -374,6 +393,24 @@ export interface WanmeiAPI {
   setApiBaseUrl: (url: string) => Promise<AppConfig>
   login: (username: string, password: string) => Promise<AuthSession>
   logout: () => Promise<AuthSession>
+  aiListProviders: () => Promise<AiProviderStatus[]>
+  aiListModels: (capability: AiCapability) => Promise<AiModelOption[]>
+  aiSetApiKey: (
+    providerId: AiProviderId,
+    apiKey: string
+  ) => Promise<{ id: AiProviderId; configured: boolean; keyHint?: string }>
+  aiClearApiKey: (providerId: AiProviderId) => Promise<{ id: AiProviderId; configured: boolean }>
+  aiPing: (providerId: AiProviderId) => Promise<AiPingResult>
+  aiGetJob: (jobId: string) => Promise<AiJob | null>
+  aiListJobs: () => Promise<AiJob[]>
+  aiCancelJob: (jobId: string) => Promise<boolean>
+  aiGenerateScript: (req: AiScriptGenerateRequest) => Promise<AiScriptGenerateResult>
+  aiGenerateImages: (req: AiImageGenerateRequest) => Promise<AiImageGenerateResult>
+  aiGenerateAudio: (req: AiAudioGenerateRequest) => Promise<AiAudioGenerateResult>
+  aiGenerateVideo: (req: AiVideoGenerateRequest) => Promise<AiVideoGenerateResult>
+  aiDefaultDewatermarkPath: (inputPath: string, outputDir?: string) => Promise<string>
+  aiRemoveWatermark: (req: AiDewatermarkRequest) => Promise<AiDewatermarkResult>
+  onAiJobProgress: (callback: (job: AiJob) => void) => () => void
 }
 
 const api: WanmeiAPI = {
@@ -516,7 +553,29 @@ const api: WanmeiAPI = {
   getConfig: () => ipcRenderer.invoke('auth:getConfig'),
   setApiBaseUrl: (url) => ipcRenderer.invoke('auth:setApiBaseUrl', url),
   login: (username, password) => ipcRenderer.invoke('auth:login', username, password),
-  logout: () => ipcRenderer.invoke('auth:logout')
+  logout: () => ipcRenderer.invoke('auth:logout'),
+  aiListProviders: () => ipcRenderer.invoke('ai:listProviders'),
+  aiListModels: (capability) => ipcRenderer.invoke('ai:listModels', capability),
+  aiSetApiKey: (providerId, apiKey) => ipcRenderer.invoke('ai:setApiKey', providerId, apiKey),
+  aiClearApiKey: (providerId) => ipcRenderer.invoke('ai:clearApiKey', providerId),
+  aiPing: (providerId) => ipcRenderer.invoke('ai:ping', providerId),
+  aiGetJob: (jobId) => ipcRenderer.invoke('ai:getJob', jobId),
+  aiListJobs: () => ipcRenderer.invoke('ai:listJobs'),
+  aiCancelJob: (jobId) => ipcRenderer.invoke('ai:cancelJob', jobId),
+  aiGenerateScript: (req) => ipcRenderer.invoke('ai:generateScript', req),
+  aiGenerateImages: (req) => ipcRenderer.invoke('ai:generateImages', req),
+  aiGenerateAudio: (req) => ipcRenderer.invoke('ai:generateAudio', req),
+  aiGenerateVideo: (req) => ipcRenderer.invoke('ai:generateVideo', req),
+  aiDefaultDewatermarkPath: (inputPath, outputDir) =>
+    ipcRenderer.invoke('ai:defaultDewatermarkPath', inputPath, outputDir),
+  aiRemoveWatermark: (req) => ipcRenderer.invoke('ai:removeWatermark', req),
+  onAiJobProgress: (callback) => {
+    const listener = (_event: IpcRendererEvent, job: AiJob): void => {
+      callback(job)
+    }
+    ipcRenderer.on('ai:jobProgress', listener)
+    return () => ipcRenderer.removeListener('ai:jobProgress', listener)
+  }
 }
 
 contextBridge.exposeInMainWorld('wanmeiAPI', api)

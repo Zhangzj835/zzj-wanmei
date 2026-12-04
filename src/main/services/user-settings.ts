@@ -1,11 +1,13 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import { app } from 'electron'
-import type { UserSettings } from '../../shared/types'
+import type { AiCapability, AiCredentialMode, UserSettings } from '../../shared/types'
 
 const DEFAULTS: UserSettings = {
   defaultOutputDir: '',
-  preferGpu: true
+  preferGpu: true,
+  aiCredentialMode: 'preferUserKey',
+  aiDefaultModels: {}
 }
 
 function settingsPath(): string {
@@ -20,7 +22,14 @@ export function getUserSettings(): UserSettings {
     return {
       defaultOutputDir:
         typeof raw.defaultOutputDir === 'string' ? raw.defaultOutputDir : DEFAULTS.defaultOutputDir,
-      preferGpu: typeof raw.preferGpu === 'boolean' ? raw.preferGpu : DEFAULTS.preferGpu
+      preferGpu: typeof raw.preferGpu === 'boolean' ? raw.preferGpu : DEFAULTS.preferGpu,
+      aiCredentialMode: isCredentialMode(raw.aiCredentialMode)
+        ? raw.aiCredentialMode
+        : DEFAULTS.aiCredentialMode,
+      aiDefaultModels:
+        raw.aiDefaultModels && typeof raw.aiDefaultModels === 'object'
+          ? (raw.aiDefaultModels as Partial<Record<AiCapability, string>>)
+          : {}
     }
   } catch {
     return { ...DEFAULTS }
@@ -38,8 +47,18 @@ export function setUserSettings(partial: Partial<UserSettings>): UserSettings {
   if (typeof partial.preferGpu === 'boolean') {
     next.preferGpu = partial.preferGpu
   }
+  if (isCredentialMode(partial.aiCredentialMode)) {
+    next.aiCredentialMode = partial.aiCredentialMode
+  }
+  if (partial.aiDefaultModels && typeof partial.aiDefaultModels === 'object') {
+    next.aiDefaultModels = { ...next.aiDefaultModels, ...partial.aiDefaultModels }
+  }
   const dir = app.getPath('userData')
   if (!existsSync(dir)) mkdirSync(dir, { recursive: true })
   writeFileSync(settingsPath(), JSON.stringify(next, null, 2), 'utf8')
   return next
+}
+
+function isCredentialMode(v: unknown): v is AiCredentialMode {
+  return v === 'preferUserKey' || v === 'preferAccount'
 }

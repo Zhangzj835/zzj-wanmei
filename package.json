@@ -1,6 +1,6 @@
 {
   "name": "wanmei",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "description": "万媒 - 多媒体处理客户端",
   "main": "./out/main/index.js",
   "author": "万媒",
@@ -9,9 +9,11 @@
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "preview": "electron-vite preview",
-    "build:win": "npm run build && electron-builder --win",
-    "build:mac": "npm run build && electron-builder --mac",
+    "build:win": "npm run icons:generate && npm run build && electron-builder --win",
+    "build:mac": "npm run icons:generate && npm run build && electron-builder --mac",
     "typecheck": "tsc --noEmit -p tsconfig.web.json && tsc --noEmit -p tsconfig.node.json",
+    "test": "vitest run",
+    "test:watch": "vitest",
     "ffmpeg:fetch": "node scripts/fetch-ffmpeg.mjs",
     "icons:generate": "node scripts/generate-icons.mjs"
   },
@@ -33,8 +35,10 @@
     "electron": "^33.2.1",
     "electron-builder": "^25.1.8",
     "electron-vite": "^2.3.0",
+    "resedit": "^3.1.1",
     "typescript": "^5.7.2",
-    "vite": "^5.4.11"
+    "vite": "^5.4.11",
+    "vitest": "^3.0.5"
   },
   "build": {
     "appId": "com.wanmei.app",
@@ -46,6 +50,13 @@
       "buildResources": "build"
     },
     "icon": "build/icon.png",
+    "afterPack": "./scripts/after-pack.mjs",
+    "extraResources": [
+      {
+        "from": "resources/icon.png",
+        "to": "icon.png"
+      }
+    ],
     "files": [
       "out/**/*",
       "package.json",
@@ -74,10 +85,6 @@
       "signAndEditExecutable": false,
       "extraResources": [
         {
-          "from": "resources/icon.png",
-          "to": "icon.png"
-        },
-        {
           "from": "resources/ffmpeg/win32-x64",
           "to": "ffmpeg",
           "filter": [
@@ -94,10 +101,6 @@
       "category": "public.app-category.productivity",
       "identity": null,
       "extraResources": [
-        {
-          "from": "resources/icon.png",
-          "to": "icon.png"
-        },
         {
           "from": "resources/ffmpeg/darwin-${arch}",
           "to": "ffmpeg",

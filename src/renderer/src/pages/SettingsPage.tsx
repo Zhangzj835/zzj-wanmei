@@ -2,33 +2,62 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { PageHeader } from '../components/PageHeader'
 import { baseName } from '../utils/filePaths'
-import type { TaskHistoryEntry, UserSettings } from '../../../shared/types'
+import type {
+  AiCredentialMode,
+  AiProviderId,
+  AiProviderStatus,
+  AppConfig,
+  TaskHistoryEntry,
+  UserSettings
+} from '../../../shared/types'
+import {
+  formatHistoryTime,
+  historyOutputText,
+  summarizeHistoryInput
+} from './ai/aiHistoryUtils'
 import '../styles/components.css'
 
-function formatTime(ts: number): string {
-  try {
-    return new Date(ts).toLocaleString()
-  } catch {
-    return String(ts)
-  }
-}
+const KEY_DRAFT_IDS: AiProviderId[] = [
+  'openai',
+  'deepseek',
+  'dashscope',
+  'siliconflow',
+  'kling'
+]
 
 export function SettingsPage(): React.JSX.Element {
   const [settings, setSettings] = useState<UserSettings>({
     defaultOutputDir: '',
-    preferGpu: true
+    preferGpu: true,
+    aiCredentialMode: 'preferUserKey',
+    aiDefaultModels: {}
   })
   const [history, setHistory] = useState<TaskHistoryEntry[]>([])
+  const [providers, setProviders] = useState<AiProviderStatus[]>([])
+  const [keyDrafts, setKeyDrafts] = useState<Partial<Record<AiProviderId, string>>>({})
+  const [config, setConfig] = useState<AppConfig>({ apiBaseUrl: '' })
+  const [apiBaseDraft, setApiBaseDraft] = useState('')
+  const [loginUser, setLoginUser] = useState('')
+  const [loginPass, setLoginPass] = useState('')
+  const [sessionLabel, setSessionLabel] = useState('访客')
   const [message, setMessage] = useState<{ type: 'ok' | 'err'; text: string } | null>(null)
   const [saving, setSaving] = useState(false)
+  const [expandedHistoryId, setExpandedHistoryId] = useState<string | null>(null)
 
   const reload = useCallback(async () => {
-    const [s, h] = await Promise.all([
+    const [s, h, p, c, session] = await Promise.all([
       window.wanmeiAPI.getUserSettings(),
-      window.wanmeiAPI.listTaskHistory()
+      window.wanmeiAPI.listTaskHistory(),
+      window.wanmeiAPI.aiListProviders(),
+      window.wanmeiAPI.getConfig(),
+      window.wanmeiAPI.getSession()
     ])
     setSettings(s)
     setHistory(h)
+    setProviders(p)
+    setConfig(c)
+    setApiBaseDraft(c.apiBaseUrl || '')
+    setSessionLabel(session.displayName)
   }, [])
 
   useEffect(() => {
@@ -60,11 +89,70 @@ export function SettingsPage(): React.JSX.Element {
     setMessage({ type: 'ok', text: '任务历史已清空' })
   }
 
+  async function saveKey(id: AiProviderId): Promise<void> {
+    const key = keyDrafts[id]?.trim() || ''
+    if (!key) {
+      setMessage({ type: 'err', text: '请输入 API Key' })
+      return
+    }
+    await window.wanmeiAPI.aiSetApiKey(id, key)
+    setKeyDrafts((prev) => ({ ...prev, [id]: '' }))
+    const p = await window.wanmeiAPI.aiListProviders()
+    setProviders(p)
+    setMessage({ type: 'ok', text: 'API Key 已保存（加密存储）' })
+  }
+
+  async function clearKey(id: AiProviderId): Promise<void> {
+    await window.wanmeiAPI.aiClearApiKey(id)
+    const p = await window.wanmeiAPI.aiListProviders()
+    setProviders(p)
+    setMessage({ type: 'ok', text: '已清除 Key' })
+  }
+
+  async function ping(id: AiProviderId): Promise<void> {
+    const r = await window.wanmeiAPI.aiPing(id)
+    setMessage({
+      type: r.ok ? 'ok' : 'err',
+      text: `${r.providerId}: ${r.message}${r.latencyMs != null ? ` (${r.latencyMs}ms)` : ''}`
+    })
+  }
+
+  async function saveApiBase(): Promise<void> {
+    const next = await window.wanmeiAPI.setApiBaseUrl(apiBaseDraft.trim())
+    setConfig(next)
+    setMessage({ type: 'ok', text: 'apiBaseUrl 已更新' })
+  }
+
+  async function doLogin(): Promise<void> {
+    try {
+      const s = await window.wanmeiAPI.login(loginUser.trim(), loginPass)
+      setSessionLabel(s.displayName)
+      setMessage({ type: 'ok', text: '登录成功' })
+      setLoginPass('')
+    } catch (err) {
+      setMessage({ type: 'err', text: err instanceof Error ? err.message : String(err) })
+    }
+  }
+
+  async function doLogout(): Promise<void> {
+    const s = await window.wanmeiAPI.logout()
+    setSessionLabel(s.displayName)
+    setMessage({ type: 'ok', text: '已退出登录' })
+  }
+
+  function providerLabel(id: AiProviderId): string {
+    return providers.find((p) => p.id === id)?.label || id
+  }
+
+  function providerStatus(id: AiProviderId): AiProviderStatus | undefined {
+    return providers.find((p) => p.id === id)
+  }
+
   return (
     <div>
       <PageHeader
         title="设置"
-        description="本地偏好与最近任务。设置保存在本机，无需登录。"
+        description="本地偏好、AI API Key、账号代理与最近任务。Key 加密保存在本机。"
       />
 
       <section className="panel">
@@ -98,7 +186,6 @@ export function SettingsPage(): React.JSX.Element {
               </button>
             ) : null}
           </div>
-          <p className="field-hint">新打开的工具页会预填此目录，仍可在单次任务中改覆盖。</p>
         </div>
 
         <label className="checkbox">
@@ -110,16 +197,113 @@ export function SettingsPage(): React.JSX.Element {
           />
           有可用 GPU 时默认勾选硬件加速（压缩 / 改分辨率等）
         </label>
-
-        {message ? (
-          <div
-            className={`status status--${message.type === 'ok' ? 'ok' : 'err'}`}
-            style={{ marginTop: 12 }}
-          >
-            {message.text}
-          </div>
-        ) : null}
       </section>
+
+      <section className="panel">
+        <h2 className="panel__title">AI 凭证</h2>
+        <p className="field-hint">
+          支持厂商：OpenAI、DeepSeek、通义（DashScope）、SiliconFlow、可灵。申请 Key 后填入即可；也可用账号代理（需自建后端）。
+        </p>
+        <div className="field">
+          <label htmlFor="ai-cred-mode">凭证路由</label>
+          <select
+            id="ai-cred-mode"
+            value={settings.aiCredentialMode}
+            disabled={saving}
+            onChange={(e) =>
+              void save({ aiCredentialMode: e.target.value as AiCredentialMode })
+            }
+          >
+            <option value="preferUserKey">优先自备 API Key</option>
+            <option value="preferAccount">优先账号代理（需登录 + apiBaseUrl）</option>
+          </select>
+        </div>
+
+        {KEY_DRAFT_IDS.map((id) => {
+          const st = providerStatus(id)
+          return (
+            <div key={id} className="field" style={{ marginTop: 16 }}>
+              <label>
+                {providerLabel(id)}
+                {st?.configured ? (
+                  <span className="field-hint"> · 已配置 {st.keyHint || ''}</span>
+                ) : (
+                  <span className="field-hint"> · 未配置</span>
+                )}
+              </label>
+              <div className="field__row">
+                <input
+                  type="password"
+                  autoComplete="off"
+                  placeholder={st?.configured ? '输入新 Key 以覆盖' : '粘贴 API Key'}
+                  value={keyDrafts[id] || ''}
+                  onChange={(e) => setKeyDrafts((prev) => ({ ...prev, [id]: e.target.value }))}
+                />
+                <button type="button" className="btn btn--secondary" onClick={() => void saveKey(id)}>
+                  保存
+                </button>
+                <button type="button" className="btn btn--ghost" onClick={() => void ping(id)}>
+                  测试连通
+                </button>
+                {st?.configured ? (
+                  <button type="button" className="btn btn--ghost" onClick={() => void clearKey(id)}>
+                    清除
+                  </button>
+                ) : null}
+              </div>
+            </div>
+          )
+        })}
+      </section>
+
+      <section className="panel">
+        <h2 className="panel__title">账号代理（预留）</h2>
+        <p className="field-hint">
+          当前会话：{sessionLabel}。配置 apiBaseUrl 后可登录；未部署后端时不影响自备 Key。
+        </p>
+        <div className="field">
+          <label htmlFor="api-base">apiBaseUrl</label>
+          <div className="field__row">
+            <input
+              id="api-base"
+              type="url"
+              value={apiBaseDraft}
+              onChange={(e) => setApiBaseDraft(e.target.value)}
+              placeholder="https://api.example.com"
+            />
+            <button type="button" className="btn btn--secondary" onClick={() => void saveApiBase()}>
+              保存
+            </button>
+          </div>
+          {config.apiBaseUrl ? (
+            <p className="field-hint">当前：{config.apiBaseUrl}</p>
+          ) : null}
+        </div>
+        <div className="field__row">
+          <input
+            type="text"
+            placeholder="用户名"
+            value={loginUser}
+            onChange={(e) => setLoginUser(e.target.value)}
+          />
+          <input
+            type="password"
+            placeholder="密码"
+            value={loginPass}
+            onChange={(e) => setLoginPass(e.target.value)}
+          />
+          <button type="button" className="btn btn--secondary" onClick={() => void doLogin()}>
+            登录
+          </button>
+          <button type="button" className="btn btn--ghost" onClick={() => void doLogout()}>
+            退出
+          </button>
+        </div>
+      </section>
+
+      {message ? (
+        <div className={`status status--${message.type === 'ok' ? 'ok' : 'err'}`}>{message.text}</div>
+      ) : null}
 
       <section className="panel">
         <div className="field__row" style={{ justifyContent: 'space-between', marginBottom: 12 }}>
@@ -136,31 +320,75 @@ export function SettingsPage(): React.JSX.Element {
           </button>
         </div>
         {history.length === 0 ? (
-          <p className="field-hint">暂无记录。完成批量任务后会显示在这里。</p>
+          <p className="field-hint">暂无记录。完成批量或 AI 任务后会显示在这里。</p>
         ) : (
-          <ul className="file-list" aria-label="任务历史">
-            {history.map((h) => (
-              <li key={h.id} className="file-list__item">
-                <div className="file-list__main">
-                  <div className="file-list__name">
-                    <Link to={h.tool}>{h.label}</Link>
+          <ul className="file-list ai-history-list" aria-label="任务历史">
+            {history.map((h) => {
+              const open = expandedHistoryId === h.id
+              const inputSummary = summarizeHistoryInput(h.input)
+              const textOut = historyOutputText(h.output)
+              const hasIo = Boolean(h.input || h.output || h.error)
+              return (
+                <li key={h.id} className="file-list__item ai-history-item">
+                  <div className="file-list__main">
+                    <div className="file-list__name">
+                      <Link to={h.tool}>{h.label}</Link>
+                    </div>
+                    <div className="file-list__meta">
+                      {formatHistoryTime(h.finishedAt)} · 成功 {h.successCount} · 失败 {h.failCount}
+                      {h.revealPath ? ` · ${baseName(h.revealPath)}` : ''}
+                      {inputSummary ? ` · ${inputSummary}` : ''}
+                    </div>
+                    {open && hasIo ? (
+                      <div className="ai-history-detail">
+                        {h.input ? (
+                          <div className="ai-history-block">
+                            <div className="ai-history-block__title">输入</div>
+                            <pre className="ai-history-pre">{JSON.stringify(h.input, null, 2)}</pre>
+                          </div>
+                        ) : null}
+                        {h.output ? (
+                          <div className="ai-history-block">
+                            <div className="ai-history-block__title">输出</div>
+                            {textOut ? (
+                              <pre className="ai-history-pre">{textOut}</pre>
+                            ) : (
+                              <pre className="ai-history-pre">{JSON.stringify(h.output, null, 2)}</pre>
+                            )}
+                          </div>
+                        ) : null}
+                        {h.error ? (
+                          <div className="ai-history-block">
+                            <div className="ai-history-block__title">错误</div>
+                            <pre className="ai-history-pre">{h.error}</pre>
+                          </div>
+                        ) : null}
+                      </div>
+                    ) : null}
                   </div>
-                  <div className="file-list__meta">
-                    {formatTime(h.finishedAt)} · 成功 {h.successCount} · 失败 {h.failCount}
-                    {h.revealPath ? ` · ${baseName(h.revealPath)}` : ''}
+                  <div className="ai-history-actions">
+                    {hasIo ? (
+                      <button
+                        type="button"
+                        className="btn btn--ghost"
+                        onClick={() => setExpandedHistoryId(open ? null : h.id)}
+                      >
+                        {open ? '收起' : '详情'}
+                      </button>
+                    ) : null}
+                    {h.revealPath ? (
+                      <button
+                        type="button"
+                        className="btn btn--ghost"
+                        onClick={() => void window.wanmeiAPI.showItemInFolder(h.revealPath!)}
+                      >
+                        打开位置
+                      </button>
+                    ) : null}
                   </div>
-                </div>
-                {h.revealPath ? (
-                  <button
-                    type="button"
-                    className="btn btn--ghost"
-                    onClick={() => void window.wanmeiAPI.showItemInFolder(h.revealPath!)}
-                  >
-                    打开位置
-                  </button>
-                ) : null}
-              </li>
-            ))}
+                </li>
+              )
+            })}
           </ul>
         )}
       </section>
