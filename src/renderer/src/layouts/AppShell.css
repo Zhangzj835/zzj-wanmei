@@ -161,14 +161,20 @@
 .shell__nav {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-md);
   flex: 1;
   min-height: 0;
   overflow-y: auto;
 }
 
+.shell__group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
 .shell__section {
-  margin: 0 0 var(--space-sm);
+  margin: 0 0 2px;
   padding-left: var(--space-sm);
   font-size: 0.7rem;
   letter-spacing: 0.08em;
@@ -235,6 +241,10 @@
   .shell__nav {
     flex-direction: row;
     flex-wrap: wrap;
+  }
+
+  .shell__group {
+    display: contents;
   }
 
   .shell__section {

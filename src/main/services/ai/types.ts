@@ -6,7 +6,8 @@ import type {
   AiImageGenerateRequest,
   AiJobStatus,
   AiProviderId,
-  AiVideoGenerateRequest
+  AiVideoGenerateRequest,
+  AiVideoModelParams
 } from '../../../shared/types'
 
 export interface AiRequestContext {
@@ -35,11 +36,21 @@ export interface AiBinaryResult {
   ext: string
 }
 
+export interface AiCatalogModel {
+  id: string
+  /** 下拉显示名；缺省用 id */
+  label?: string
+  /** 仅 video：分型号参数声明 */
+  params?: AiVideoModelParams
+}
+
 export interface AiProvider {
   id: AiProviderId
   label: string
   capabilities: AiCapability[]
   defaultModels: Partial<Record<AiCapability, string>>
+  /** 可选：某能力下的多模型清单；缺省则仅暴露 defaultModels */
+  modelCatalog?: Partial<Record<AiCapability, AiCatalogModel[]>>
   /** 直连厂商时的默认 API base（不含路径） */
   defaultBaseUrl: string
   ping?(ctx: AiRequestContext): Promise<void>

@@ -41,6 +41,14 @@
   --shadow-lg: 0 10px 24px rgba(15, 23, 42, 0.1);
 
   --transition: 200ms ease;
+
+  /* Scrollbars — soft slate / teal */
+  --scrollbar-size: 10px;
+  --scrollbar-thumb: rgba(100, 116, 139, 0.45);
+  --scrollbar-thumb-hover: rgba(15, 118, 110, 0.7);
+  --scrollbar-thumb-active: rgba(15, 118, 110, 0.9);
+  --scrollbar-track: transparent;
+  --scrollbar-corner: transparent;
 }
 
 *,
@@ -84,6 +92,56 @@ a {
 :focus-visible {
   outline: 2px solid var(--color-ring);
   outline-offset: 2px;
+}
+
+/* —— Scrollbars (Electron / Chromium + Firefox) —— */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+*::-webkit-scrollbar {
+  width: var(--scrollbar-size);
+  height: var(--scrollbar-size);
+}
+
+*::-webkit-scrollbar-track {
+  background: var(--scrollbar-track);
+  border-radius: 999px;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb);
+  background-clip: padding-box;
+  border: 2px solid transparent;
+  border-radius: 999px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-thumb-hover);
+  background-clip: padding-box;
+  border: 2px solid transparent;
+}
+
+*::-webkit-scrollbar-thumb:active {
+  background: var(--scrollbar-thumb-active);
+  background-clip: padding-box;
+  border: 2px solid transparent;
+}
+
+*::-webkit-scrollbar-corner {
+  background: var(--scrollbar-corner);
+}
+
+/* Dark surfaces: sidebar / top chrome / dark code blocks */
+.shell__sidebar,
+.shell__nav,
+.shell__tabs,
+.ai-result-pre {
+  --scrollbar-thumb: rgba(148, 163, 184, 0.35);
+  --scrollbar-thumb-hover: rgba(45, 212, 191, 0.55);
+  --scrollbar-thumb-active: rgba(45, 212, 191, 0.75);
+  --scrollbar-track: transparent;
 }
 
 @media (prefers-reduced-motion: reduce) {

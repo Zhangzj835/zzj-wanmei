@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { PageHeader } from '../components/PageHeader'
-import { allTools, matchTools, moduleLabels } from '../nav/tools'
+import { allTools, matchTools, moduleLabels, sectionTitle } from '../nav/tools'
 import '../styles/components.css'
 
 export function HomePage(): React.JSX.Element {
@@ -13,7 +13,7 @@ export function HomePage(): React.JSX.Element {
     <div>
       <PageHeader
         title="总览"
-        description="本地多媒体处理与 AI 创作。搜索并进入视频、图片、音频、AI 能力；也可通过顶部 Tab 切换模块。"
+        description="本地多媒体处理与 AI 创作。搜索并进入视频、图片、音频、文案；也可通过顶部 Tab 切换模块。"
       />
 
       <div className="home-search">
@@ -53,7 +53,11 @@ export function HomePage(): React.JSX.Element {
         <div className="home-grid">
           {tools.map((tool) => (
             <Link key={tool.to} to={tool.to} className="home-card">
-              <div className="home-card__eyebrow">{moduleLabels[tool.module]}</div>
+              <div className="home-card__eyebrow">
+                {tool.section
+                  ? sectionTitle(tool.module, tool.section)
+                  : moduleLabels[tool.module]}
+              </div>
               <h2 className="home-card__title">{tool.title}</h2>
               <p className="home-card__desc">{tool.desc}</p>
             </Link>

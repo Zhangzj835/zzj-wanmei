@@ -1,14 +1,17 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
+import { AiModelSelect } from '../components/AiModelSelect'
 import { PageHeader } from '../components/PageHeader'
 import { ProgressBar } from '../components/ProgressBar'
-import type { TaskHistoryEntry } from '../../../shared/types'
+import type { AiJob, TaskHistoryEntry } from '../../../shared/types'
 import { defaultVoiceForProvider, voicesForProvider } from '../../../shared/ai-voices'
 import { AiHistoryPanel } from './ai/AiHistoryPanel'
 import { AiKeyGate } from './ai/AiKeyGate'
 import { modelIdFromInput } from './ai/aiHistoryUtils'
+import { useAiJobSession } from './ai/useAiJobSession'
 import { useAiModels } from './ai/useAiModels'
 import { getVoicePreviewUrl, hasVoicePreview } from './ai/voicePreviewUrls'
+import { toMediaSrc } from '../utils/mediaSrc'
 import '../styles/components.css'
 
 export function AiAudioGenPage(): React.JSX.Element {
@@ -23,14 +26,52 @@ export function AiAudioGenPage(): React.JSX.Element {
   const [outputDir, setOutputDir] = useState('')
   const [outputPath, setOutputPath] = useState<string | null>(null)
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [percent, setPercent] = useState(0)
   const [message, setMessage] = useState<{ type: 'ok' | 'err'; text: string } | null>(null)
-  const [historyKey, setHistoryKey] = useState(0)
   const previewAudioRef = useRef<HTMLAudioElement | null>(null)
 
   const voiceOptions = useMemo(() => voicesForProvider(providerId, model), [providerId, model])
   const canPreview = hasVoicePreview(providerId, voice)
+
+  const applyInput = useCallback(
+    (input: Record<string, unknown>) => {
+      if (typeof input.text === 'string') setText(input.text)
+      if (typeof input.voice === 'string') setVoice(input.voice)
+      if (typeof input.speed === 'number') setSpeed(input.speed)
+      if (input.format === 'mp3' || input.format === 'wav') setFormat(input.format)
+      if (typeof input.outputDir === 'string') setOutputDir(input.outputDir)
+      const modelId = modelIdFromInput(input)
+      if (modelId) setSelectedModelId(modelId)
+    },
+    [setSelectedModelId]
+  )
+
+  const onSucceeded = useCallback((job: AiJob) => {
+    const path =
+      (typeof job.output?.outputPath === 'string' && job.output.outputPath) ||
+      job.outputPath ||
+      null
+    if (path) setOutputPath(path)
+    setMessage({ type: 'ok', text: '配音已生成' })
+  }, [])
+
+  const onFailed = useCallback((job: AiJob) => {
+    setMessage({ type: 'err', text: job.error || job.message || '配音生成失败' })
+  }, [])
+
+  const onResumed = useCallback((job: AiJob) => {
+    setMessage({
+      type: 'ok',
+      text:
+        job.status === 'queued' || job.status === 'running'
+          ? '已接回进行中的配音任务'
+          : '已恢复近期完成的配音任务'
+    })
+  }, [])
+
+  const { busy, percent, statusMsg, jobId, historyKey, cancelJob, runTracked } = useAiJobSession(
+    '/ai/audio',
+    { applyInput, onSucceeded, onFailed, onResumed }
+  )
 
   useEffect(() => {
     if (incoming) setText(incoming)
@@ -40,10 +81,6 @@ export function AiAudioGenPage(): React.JSX.Element {
     void window.wanmeiAPI.getUserSettings().then((s) => {
       if (s.defaultOutputDir) setOutputDir(s.defaultOutputDir)
     })
-  }, [])
-
-  useEffect(() => {
-    return window.wanmeiAPI.onTaskProgress((p) => setPercent(p.percent))
   }, [])
 
   useEffect(() => {
@@ -87,7 +124,6 @@ export function AiAudioGenPage(): React.JSX.Element {
       return
     }
     setMessage(null)
-    // 同一 URL 再点一次时强制重播
     if (previewUrl === url && previewAudioRef.current) {
       previewAudioRef.current.currentTime = 0
       void previewAudioRef.current.play().catch(() => undefined)
@@ -101,13 +137,11 @@ export function AiAudioGenPage(): React.JSX.Element {
       setMessage({ type: 'err', text: '请填写文本并选择模型' })
       return
     }
-    setBusy(true)
     setMessage(null)
     setOutputPath(null)
-    setPercent(0)
-    try {
-      void window.wanmeiAPI.setUserSettings({ aiDefaultModels: { audio: selectedModelId } })
-      const result = await window.wanmeiAPI.aiGenerateAudio({
+    void window.wanmeiAPI.setUserSettings({ aiDefaultModels: { audio: selectedModelId } })
+    await runTracked(() =>
+      window.wanmeiAPI.aiGenerateAudio({
         providerId,
         model,
         text: text.trim(),
@@ -116,40 +150,26 @@ export function AiAudioGenPage(): React.JSX.Element {
         format,
         outputDir: outputDir || undefined
       })
-      setOutputPath(result.outputPath)
-      setMessage({ type: 'ok', text: '配音已生成' })
-      setPercent(100)
-      setHistoryKey((k) => k + 1)
-    } catch (err) {
-      setMessage({ type: 'err', text: err instanceof Error ? err.message : String(err) })
-      setHistoryKey((k) => k + 1)
-    } finally {
-      setBusy(false)
-    }
+    )
   }
 
   return (
     <div>
       <PageHeader
-        title="AI 音频生成"
-        description="文本转语音（TTS）。可从脚本页「送配音」带入文案；音色支持本地试听。"
+        title="音频生成"
+        description="文本转语音（TTS）。可从脚本页「送配音」带入文案；切页后任务继续，回来可接进度。"
       />
       <AiKeyGate hasAnyKey={hasAnyKey} />
       <section className="panel">
         <div className="field">
           <label htmlFor="ai-aud-model">模型</label>
-          <select
+          <AiModelSelect
             id="ai-aud-model"
             value={selectedModelId}
-            onChange={(e) => setSelectedModelId(e.target.value)}
+            options={availableModels}
             disabled={busy}
-          >
-            {availableModels.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.label}
-              </option>
-            ))}
-          </select>
+            onChange={setSelectedModelId}
+          />
         </div>
         <div className="field">
           <label htmlFor="ai-aud-text">口播文本</label>
@@ -246,21 +266,33 @@ export function AiAudioGenPage(): React.JSX.Element {
             </button>
           </div>
         </div>
-        <button
-          type="button"
-          className="btn btn--primary"
-          disabled={busy || !hasAnyKey}
-          onClick={() => void run()}
-        >
-          {busy ? '生成中…' : '生成配音'}
-        </button>
-        {busy ? <ProgressBar value={percent} label="生成中…" /> : null}
+        <div className="field__row">
+          <button
+            type="button"
+            className="btn btn--primary"
+            disabled={busy || !hasAnyKey}
+            onClick={() => void run()}
+          >
+            {busy ? '生成中…' : '生成配音'}
+          </button>
+          {busy && jobId ? (
+            <button type="button" className="btn btn--ghost" onClick={() => void cancelJob()}>
+              取消
+            </button>
+          ) : null}
+        </div>
+        {busy ? (
+          <>
+            <ProgressBar value={percent} label={statusMsg || '生成中…'} />
+            {jobId ? <p className="field-hint">任务 ID：{jobId}</p> : null}
+          </>
+        ) : null}
         {message ? (
           <div className={`status status--${message.type === 'ok' ? 'ok' : 'err'}`}>{message.text}</div>
         ) : null}
         {outputPath ? (
           <div className="field__row" style={{ marginTop: 12 }}>
-            <audio controls src={`file://${outputPath}`} style={{ maxWidth: '100%' }} />
+            <audio controls src={toMediaSrc(outputPath)} style={{ maxWidth: '100%' }} />
             <button
               type="button"
               className="btn btn--ghost"

@@ -358,6 +358,7 @@ export type AiProviderId =
   | 'dashscope'
   | 'siliconflow'
   | 'kling'
+  | 'volcengine'
   | 'wanmei'
 
 export type AiCapability = 'chat' | 'image' | 'audio' | 'video' | 'inpaint'
@@ -373,11 +374,39 @@ export interface AiProviderStatus {
   keyHint?: string
 }
 
+/** 视频生成输入模式（文生 / 首帧 / 首尾帧 / 全模态参考） */
+export type AiVideoInputMode = 'text' | 'first_frame' | 'first_last_frame' | 'omni'
+
+/** 火山 Seedance 全模态子任务 */
+export type AiVideoOmniTaskType = 'auto' | 'reference' | 'edit' | 'extend'
+
+/** 视频模型能力声明（驱动 UI + 提交校验） */
+export interface AiVideoModelParams {
+  durationSec: { min: number; max: number; default: number; allowAuto?: boolean }
+  aspectRatios: string[]
+  /** 如 480p / 720p；可灵旧 API 用 modes 代替 */
+  resolutions?: string[]
+  modes?: Array<{ id: string; label: string }>
+  refs: {
+    firstFrame?: boolean
+    lastFrame?: boolean
+    referenceImage?: boolean
+    referenceVideo?: boolean
+    referenceAudio?: boolean
+    /** 全模态参考图上限，默认 4 */
+    maxReferenceImages?: number
+  }
+  omniTaskTypes?: AiVideoOmniTaskType[]
+  inputModes: AiVideoInputMode[]
+}
+
 export interface AiModelOption {
   id: string
   label: string
   providerId: AiProviderId
   capability: AiCapability
+  /** 仅 video：分型号参数声明 */
+  params?: AiVideoModelParams
 }
 
 export interface AiChatMessage {
@@ -462,10 +491,19 @@ export interface AiVideoGenerateRequest {
   providerId: AiProviderId
   model: string
   prompt: string
-  /** 图生视频参考图 */
+  /** 图生视频首帧（兼容历史；优先配合 inputMode） */
   imagePath?: string
+  lastFramePath?: string
+  referenceImagePaths?: string[]
+  referenceVideoPath?: string
+  referenceAudioPath?: string
   durationSec?: number
   aspectRatio?: string
+  resolution?: string
+  /** 可灵 std / pro */
+  mode?: string
+  inputMode?: AiVideoInputMode
+  omniReferenceTaskType?: AiVideoOmniTaskType
   outputDir?: string
 }
 

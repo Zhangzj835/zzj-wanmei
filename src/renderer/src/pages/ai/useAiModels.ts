@@ -7,6 +7,7 @@ export function useAiModels(capability: AiCapability): {
   availableModels: AiModelOption[]
   selectedModelId: string
   setSelectedModelId: (id: string) => void
+  selectedOption: AiModelOption | undefined
   providerId: AiModelOption['providerId'] | null
   model: string
   loading: boolean
@@ -61,6 +62,7 @@ export function useAiModels(capability: AiCapability): {
     availableModels,
     selectedModelId: selected?.id || '',
     setSelectedModelId,
+    selectedOption: selected,
     providerId: selected?.providerId ?? null,
     model: selected?.id?.split(':').slice(1).join(':') || '',
     loading,

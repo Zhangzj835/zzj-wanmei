@@ -48,6 +48,7 @@ export default function App(): React.JSX.Element {
     <Routes>
       <Route element={<AppShell />}>
         <Route index element={<HomePage />} />
+        <Route path="video" element={<Navigate to="/ai/video" replace />} />
         <Route path="video/resolution" element={<ResolutionPage />} />
         <Route path="video/compress" element={<CompressPage />} />
         <Route path="video/clone" element={<ClonePage />} />
@@ -62,7 +63,7 @@ export default function App(): React.JSX.Element {
         <Route path="video/watermark" element={<VideoWatermarkPage />} />
         <Route path="video/gif" element={<VideoGifPage />} />
         <Route path="settings" element={<SettingsPage />} />
-        <Route path="image" element={<Navigate to="/image/convert" replace />} />
+        <Route path="image" element={<Navigate to="/ai/image" replace />} />
         <Route path="image/convert" element={<ImageConvertPage />} />
         <Route path="image/compress" element={<ImageCompressPage />} />
         <Route path="image/rotate" element={<ImageRotatePage />} />
@@ -73,7 +74,8 @@ export default function App(): React.JSX.Element {
         <Route path="image/strip-exif" element={<ImageStripExifPage />} />
         <Route path="image/collage" element={<ImageCollagePage />} />
         <Route path="image/cutout" element={<ImageCutoutPage />} />
-        <Route path="audio" element={<Navigate to="/audio/convert" replace />} />
+        <Route path="audio" element={<Navigate to="/ai/audio" replace />} />
+        <Route path="copy" element={<Navigate to="/ai/script" replace />} />
         <Route path="audio/convert" element={<AudioConvertPage />} />
         <Route path="audio/compress" element={<AudioCompressPage />} />
         <Route path="audio/trim" element={<AudioTrimPage />} />

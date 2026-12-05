@@ -3,6 +3,7 @@ import type { AiProvider } from '../types'
 import { createOpenAiCompatibleProvider } from './openai-compatible'
 import { dashscopeProvider } from './dashscope'
 import { klingProvider } from './kling'
+import { volcengineProvider } from './volcengine'
 
 const openai = createOpenAiCompatibleProvider({
   id: 'openai',
@@ -49,6 +50,7 @@ const registry: Record<AiProviderId, AiProvider> = {
   dashscope: dashscopeProvider,
   siliconflow,
   kling: klingProvider,
+  volcengine: volcengineProvider,
   wanmei
 }
 
@@ -66,6 +68,19 @@ export function listModelsForCapability(capability: AiCapability): AiModelOption
   const out: AiModelOption[] = []
   for (const p of listProviders()) {
     if (!p.capabilities.includes(capability)) continue
+    const catalog = p.modelCatalog?.[capability]
+    if (catalog?.length) {
+      for (const m of catalog) {
+        out.push({
+          id: `${p.id}:${m.id}`,
+          label: m.label ? `${p.label} · ${m.label}` : `${p.label} · ${m.id}`,
+          providerId: p.id,
+          capability,
+          ...(m.params ? { params: m.params } : {})
+        })
+      }
+      continue
+    }
     const model = p.defaultModels[capability]
     if (!model) continue
     out.push({

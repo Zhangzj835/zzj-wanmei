@@ -54,12 +54,17 @@ import type {
 
 export interface WanmeiAPI {
   openVideosDialog: () => Promise<string[]>
+  openVideoDialog: () => Promise<string | null>
   openImagesDialog: () => Promise<string[]>
   openImageDialog: () => Promise<string | null>
   openAudiosDialog: () => Promise<string[]>
   openAudioDialog: () => Promise<string | null>
   openDirectoryDialog: () => Promise<string | null>
   showItemInFolder: (fullPath: string) => Promise<void>
+  /** 另存为：复制本地文件到用户选择的路径，取消返回 null */
+  exportFile: (sourcePath: string, defaultName?: string) => Promise<string | null>
+  /** 读取本地文本文件（历史脚本预览等） */
+  readTextFile: (fullPath: string) => Promise<string>
   probeVideo: (inputPath: string) => Promise<VideoInfo>
   probeImage: (inputPath: string) => Promise<ImageInfo>
   probeAudio: (inputPath: string) => Promise<AudioInfo>
@@ -415,12 +420,16 @@ export interface WanmeiAPI {
 
 const api: WanmeiAPI = {
   openVideosDialog: () => ipcRenderer.invoke('dialog:openVideos'),
+  openVideoDialog: () => ipcRenderer.invoke('dialog:openVideo'),
   openImagesDialog: () => ipcRenderer.invoke('dialog:openImages'),
   openImageDialog: () => ipcRenderer.invoke('dialog:openImage'),
   openAudiosDialog: () => ipcRenderer.invoke('dialog:openAudios'),
   openAudioDialog: () => ipcRenderer.invoke('dialog:openAudio'),
   openDirectoryDialog: () => ipcRenderer.invoke('dialog:openDirectory'),
   showItemInFolder: (fullPath) => ipcRenderer.invoke('shell:showItem', fullPath),
+  exportFile: (sourcePath, defaultName) =>
+    ipcRenderer.invoke('dialog:exportFile', sourcePath, defaultName),
+  readTextFile: (fullPath) => ipcRenderer.invoke('fs:readTextFile', fullPath),
   probeVideo: (inputPath) => ipcRenderer.invoke('video:probe', inputPath),
   probeImage: (inputPath) => ipcRenderer.invoke('image:probe', inputPath),
   probeAudio: (inputPath) => ipcRenderer.invoke('audio:probe', inputPath),

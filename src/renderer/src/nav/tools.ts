@@ -1,4 +1,7 @@
-export type ToolModule = 'video' | 'image' | 'audio' | 'ai'
+export type ToolModule = 'video' | 'image' | 'audio' | 'copy'
+
+/** 侧栏分组：生成 / 处理；文案模块可无 section */
+export type ToolSection = 'generate' | 'process'
 
 export interface ToolItem {
   to: string
@@ -8,17 +11,40 @@ export interface ToolItem {
   title: string
   desc: string
   module: ToolModule
+  /** 侧栏分组；文案等单列模块可省略 */
+  section?: ToolSection
   /** 搜索用补充词 */
   keywords?: string[]
 }
 
+export interface ToolSectionGroup {
+  id: ToolSection
+  label: string
+  items: ToolItem[]
+}
+
+export const sectionLabels: Record<ToolSection, string> = {
+  generate: '生成',
+  process: '处理'
+}
+
 export const videoTools: ToolItem[] = [
+  {
+    to: '/ai/video',
+    label: '文生 / 图生',
+    title: '视频生成',
+    desc: '文生 / 图生短视频（可灵、通义万相视频）。',
+    module: 'video',
+    section: 'generate',
+    keywords: ['文生视频', '可灵', '万相', 'AI', '视频生成']
+  },
   {
     to: '/video/resolution',
     label: '改分辨率',
     title: '修改分辨率',
     desc: '批量改分辨率，可限制最大体积并自动二次压缩。',
     module: 'video',
+    section: 'process',
     keywords: ['分辨率', '缩放', '尺寸', '体积']
   },
   {
@@ -27,7 +53,17 @@ export const videoTools: ToolItem[] = [
     title: '视频压缩',
     desc: '按目标体积或 CRF 质量批量压缩，支持 GPU 加速。',
     module: 'video',
+    section: 'process',
     keywords: ['压缩', 'CRF', '码率', 'GPU']
+  },
+  {
+    to: '/ai/dewatermark',
+    label: '去水印',
+    title: '去水印',
+    desc: '框选区域去除固定水印/台标（仅处理您有权编辑的素材）。',
+    module: 'video',
+    section: 'process',
+    keywords: ['去水印', 'delogo', '台标']
   },
   {
     to: '/video/clone',
@@ -35,6 +71,7 @@ export const videoTools: ToolItem[] = [
     title: '克隆视频',
     desc: '改写元数据改变 MD5，尽量不重编码。',
     module: 'video',
+    section: 'process',
     keywords: ['克隆', 'MD5', '元数据']
   },
   {
@@ -43,6 +80,7 @@ export const videoTools: ToolItem[] = [
     title: '提取音频',
     desc: '从视频提取音轨，输出 MP3 / M4A / WAV。',
     module: 'video',
+    section: 'process',
     keywords: ['音频', 'MP3', '音轨', '提取']
   },
   {
@@ -51,6 +89,7 @@ export const videoTools: ToolItem[] = [
     title: '去音轨',
     desc: '移除音轨生成无声视频，默认流复制画面。',
     module: 'video',
+    section: 'process',
     keywords: ['静音', '去声', '无声']
   },
   {
@@ -59,6 +98,7 @@ export const videoTools: ToolItem[] = [
     title: '截取片段',
     desc: '按起止时间截取片段，支持快速切或精确裁切。',
     module: 'video',
+    section: 'process',
     keywords: ['裁剪', '剪切', '片段', '时间']
   },
   {
@@ -67,6 +107,7 @@ export const videoTools: ToolItem[] = [
     title: '格式转换',
     desc: '容器互转：MP4 / MOV / MKV / WebM / AVI。',
     module: 'video',
+    section: 'process',
     keywords: ['转码', 'MP4', '格式']
   },
   {
@@ -75,6 +116,7 @@ export const videoTools: ToolItem[] = [
     title: '截取封面',
     desc: '截取单张封面，或按间隔导出多帧缩略图。',
     module: 'video',
+    section: 'process',
     keywords: ['封面', '缩略图', '截图', '帧']
   },
   {
@@ -83,6 +125,7 @@ export const videoTools: ToolItem[] = [
     title: '画面裁剪',
     desc: '比例居中或自定义区域裁剪，适配 16:9 / 9:16 等。',
     module: 'video',
+    section: 'process',
     keywords: ['裁剪', '比例', 'crop']
   },
   {
@@ -91,6 +134,7 @@ export const videoTools: ToolItem[] = [
     title: '视频旋转 / 翻转',
     desc: '旋转、翻转，并可按元数据摆正竖屏。',
     module: 'video',
+    section: 'process',
     keywords: ['旋转', '翻转', '竖屏']
   },
   {
@@ -99,6 +143,7 @@ export const videoTools: ToolItem[] = [
     title: '多段拼接',
     desc: '按顺序拼接多段视频，失败时自动统一转码。',
     module: 'video',
+    section: 'process',
     keywords: ['拼接', '合并', 'concat']
   },
   {
@@ -107,6 +152,7 @@ export const videoTools: ToolItem[] = [
     title: '视频水印',
     desc: '批量加文字或 Logo 水印：位置、透明度、边距。',
     module: 'video',
+    section: 'process',
     keywords: ['水印', 'Logo', '贴图']
   },
   {
@@ -115,17 +161,28 @@ export const videoTools: ToolItem[] = [
     title: '导出 GIF',
     desc: '按片段导出无声 GIF 短预览，可调帧率与尺寸。',
     module: 'video',
+    section: 'process',
     keywords: ['GIF', '动图', '预览']
   }
 ]
 
 export const imageTools: ToolItem[] = [
   {
+    to: '/ai/image',
+    label: '文生图',
+    title: '图片生成',
+    desc: '文生图，支持通义万相 / OpenAI / SiliconFlow 等。',
+    module: 'image',
+    section: 'generate',
+    keywords: ['文生图', '绘图', 'AI图', '图片生成']
+  },
+  {
     to: '/image/convert',
     label: '格式转换',
     title: '图片格式转换',
     desc: 'JPG / PNG / WebP / BMP / ICO（多尺寸图标）。',
     module: 'image',
+    section: 'process',
     keywords: ['转码', 'ICO', 'WebP', '格式']
   },
   {
@@ -134,6 +191,7 @@ export const imageTools: ToolItem[] = [
     title: '图片压缩',
     desc: '按质量或目标体积批量压缩。',
     module: 'image',
+    section: 'process',
     keywords: ['压缩', '质量', '体积']
   },
   {
@@ -142,6 +200,7 @@ export const imageTools: ToolItem[] = [
     title: '旋转 / 翻转',
     desc: '旋转、翻转，并按 EXIF 自动摆正。',
     module: 'image',
+    section: 'process',
     keywords: ['旋转', '翻转', 'EXIF']
   },
   {
@@ -150,6 +209,7 @@ export const imageTools: ToolItem[] = [
     title: '改尺寸',
     desc: '限制最长边、固定宽度或指定宽高。',
     module: 'image',
+    section: 'process',
     keywords: ['缩放', '尺寸', '宽高']
   },
   {
@@ -158,6 +218,7 @@ export const imageTools: ToolItem[] = [
     title: '裁剪',
     desc: '比例居中裁剪或自定义像素区域。',
     module: 'image',
+    section: 'process',
     keywords: ['裁剪', '比例', '区域']
   },
   {
@@ -166,6 +227,7 @@ export const imageTools: ToolItem[] = [
     title: '文字水印',
     desc: '批量加水印：位置、透明度、字号、颜色。',
     module: 'image',
+    section: 'process',
     keywords: ['水印', '文字', '透明度']
   },
   {
@@ -174,6 +236,7 @@ export const imageTools: ToolItem[] = [
     title: 'Logo 水印',
     desc: '叠加 Logo 贴图：位置、透明度、相对宽度。',
     module: 'image',
+    section: 'process',
     keywords: ['水印', 'Logo', '贴图']
   },
   {
@@ -182,6 +245,7 @@ export const imageTools: ToolItem[] = [
     title: '清除 EXIF',
     desc: '去除 GPS / 设备等元数据，保护隐私。',
     module: 'image',
+    section: 'process',
     keywords: ['EXIF', '元数据', '隐私', 'GPS']
   },
   {
@@ -190,6 +254,7 @@ export const imageTools: ToolItem[] = [
     title: '拼图',
     desc: '横向、纵向或网格拼接多张图。',
     module: 'image',
+    section: 'process',
     keywords: ['拼图', '拼接', '网格']
   },
   {
@@ -198,17 +263,28 @@ export const imageTools: ToolItem[] = [
     title: '抠图',
     desc: '纯色背景或 AI 去背景，输出透明 PNG。',
     module: 'image',
+    section: 'process',
     keywords: ['抠图', '去背景', '透明', 'AI']
   }
 ]
 
 export const audioTools: ToolItem[] = [
   {
+    to: '/ai/audio',
+    label: '文本转语音',
+    title: '音频生成',
+    desc: '文本转语音配音，可调音色与语速。',
+    module: 'audio',
+    section: 'generate',
+    keywords: ['TTS', '配音', '语音合成', 'AI', '音频生成']
+  },
+  {
     to: '/audio/convert',
     label: '格式转换',
     title: '音频格式转换',
     desc: 'MP3 / M4A / WAV / FLAC / OGG 批量互转。',
     module: 'audio',
+    section: 'process',
     keywords: ['转码', 'MP3', '格式']
   },
   {
@@ -217,6 +293,7 @@ export const audioTools: ToolItem[] = [
     title: '音频压缩',
     desc: '按目标码率压缩，减小体积。',
     module: 'audio',
+    section: 'process',
     keywords: ['压缩', '码率', '体积']
   },
   {
@@ -225,6 +302,7 @@ export const audioTools: ToolItem[] = [
     title: '音频截取',
     desc: '按起止时间截取，可加淡入淡出。',
     module: 'audio',
+    section: 'process',
     keywords: ['裁剪', '剪切', '片段']
   },
   {
@@ -233,6 +311,7 @@ export const audioTools: ToolItem[] = [
     title: '音频合并',
     desc: '按顺序拼接多段音频为一条。',
     module: 'audio',
+    section: 'process',
     keywords: ['拼接', '合并', 'concat']
   },
   {
@@ -241,6 +320,7 @@ export const audioTools: ToolItem[] = [
     title: '音量 / 响度',
     desc: '增益调节或 loudnorm 响度标准化。',
     module: 'audio',
+    section: 'process',
     keywords: ['音量', '响度', 'loudnorm', '增益']
   },
   {
@@ -249,6 +329,7 @@ export const audioTools: ToolItem[] = [
     title: '变速变调',
     desc: '改变播放速度，可选变调或保持音高。',
     module: 'audio',
+    section: 'process',
     keywords: ['变速', '变调', '倍速']
   },
   {
@@ -257,6 +338,7 @@ export const audioTools: ToolItem[] = [
     title: '均衡器',
     desc: '人声 / 低音 / 播客预设，或自定义三段 EQ。',
     module: 'audio',
+    section: 'process',
     keywords: ['EQ', '均衡', '低音', '人声']
   },
   {
@@ -265,6 +347,7 @@ export const audioTools: ToolItem[] = [
     title: '替换视频音轨',
     desc: '用外部音频替换视频声音，画面尽量流复制。',
     module: 'audio',
+    section: 'process',
     keywords: ['换音', 'BGM', '配音', '音轨']
   },
   {
@@ -273,6 +356,7 @@ export const audioTools: ToolItem[] = [
     title: '多轨混音',
     desc: '多段音频按音量与延迟混合为一条。',
     module: 'audio',
+    section: 'process',
     keywords: ['混音', '叠加', 'amix']
   },
   {
@@ -281,6 +365,7 @@ export const audioTools: ToolItem[] = [
     title: '音频降噪',
     desc: '弱 / 中 / 强预设降噪，改善录音底噪。',
     module: 'audio',
+    section: 'process',
     keywords: ['降噪', '底噪', '清理']
   },
   {
@@ -289,6 +374,7 @@ export const audioTools: ToolItem[] = [
     title: '专辑封面',
     desc: '嵌入、导出或清除音频封面图。',
     module: 'audio',
+    section: 'process',
     keywords: ['封面', 'album', '封面图']
   },
   {
@@ -297,74 +383,83 @@ export const audioTools: ToolItem[] = [
     title: '录音',
     desc: '麦克风录音并导出为 MP3 / M4A / WAV。',
     module: 'audio',
+    section: 'process',
     keywords: ['录音', '麦克风', '录制']
   }
 ]
 
-export const aiTools: ToolItem[] = [
+export const copyTools: ToolItem[] = [
   {
     to: '/ai/script',
-    label: '脚本编写',
-    title: 'AI 脚本编写',
+    label: '视频脚本',
+    title: '视频脚本',
     desc: '按选题生成大纲、分镜或口播稿，可导出 Markdown。',
-    module: 'ai',
-    keywords: ['脚本', '分镜', '口播', '文案', 'Chat']
-  },
-  {
-    to: '/ai/image',
-    label: '图片生成',
-    title: 'AI 图片生成',
-    desc: '文生图，支持通义万相 / OpenAI / SiliconFlow 等。',
-    module: 'ai',
-    keywords: ['文生图', '绘图', 'AI图']
-  },
-  {
-    to: '/ai/audio',
-    label: '音频生成',
-    title: 'AI 音频生成',
-    desc: '文本转语音配音，可调音色与语速。',
-    module: 'ai',
-    keywords: ['TTS', '配音', '语音合成']
-  },
-  {
-    to: '/ai/video',
-    label: '视频生成',
-    title: 'AI 视频生成',
-    desc: '文生 / 图生短视频（可灵、通义万相视频）。',
-    module: 'ai',
-    keywords: ['文生视频', '可灵', '万相']
-  },
-  {
-    to: '/ai/dewatermark',
-    label: '去水印',
-    title: '去水印',
-    desc: '框选区域去除固定水印/台标（仅处理您有权编辑的素材）。',
-    module: 'ai',
-    keywords: ['去水印', 'delogo', '台标']
+    module: 'copy',
+    keywords: ['脚本', '分镜', '口播', '文案', 'Chat', 'AI']
   }
 ]
 
-export const allTools: ToolItem[] = [...videoTools, ...imageTools, ...audioTools, ...aiTools]
+export const allTools: ToolItem[] = [...videoTools, ...imageTools, ...audioTools, ...copyTools]
 
 export const moduleDefaults: Record<ToolModule, string> = {
-  video: '/video/resolution',
-  image: '/image/convert',
-  audio: '/audio/convert',
-  ai: '/ai/script'
+  video: '/ai/video',
+  image: '/ai/image',
+  audio: '/ai/audio',
+  copy: '/ai/script'
 }
 
 export const moduleLabels: Record<ToolModule, string> = {
   video: '视频',
   image: '图片',
   audio: '音频',
-  ai: 'AI'
+  copy: '文案'
+}
+
+/** 模块内「生成 / 处理」分组标题，如「视频生成」 */
+export function sectionTitle(module: ToolModule, section: ToolSection): string {
+  return `${moduleLabels[module]}${sectionLabels[section]}`
+}
+
+export function groupToolsBySection(
+  tools: ToolItem[],
+  module: ToolModule
+): ToolSectionGroup[] {
+  const order: ToolSection[] = ['generate', 'process']
+  const groups: ToolSectionGroup[] = []
+
+  for (const id of order) {
+    const items = tools.filter((tool) => tool.section === id)
+    if (items.length === 0) continue
+    groups.push({
+      id,
+      // 顶栏已是「视频/图片/音频」，侧栏用短分组名避免「视频生成 > 视频生成」重复
+      label: `${moduleLabels[module]}${sectionLabels[id]}`,
+      items
+    })
+  }
+
+  const unsectioned = tools.filter((tool) => !tool.section)
+  if (unsectioned.length > 0) {
+    groups.push({
+      id: 'process',
+      label: moduleLabels[module],
+      items: unsectioned
+    })
+  }
+
+  return groups
 }
 
 export function getModuleFromPath(pathname: string): 'overview' | ToolModule {
-  if (pathname.startsWith('/video')) return 'video'
-  if (pathname.startsWith('/image')) return 'image'
-  if (pathname.startsWith('/audio')) return 'audio'
-  if (pathname.startsWith('/ai')) return 'ai'
+  if (pathname.startsWith('/video') || pathname === '/ai/video' || pathname === '/ai/dewatermark') {
+    return 'video'
+  }
+  if (pathname.startsWith('/image') || pathname === '/ai/image') return 'image'
+  if (pathname.startsWith('/audio') || pathname === '/ai/audio') return 'audio'
+  if (pathname.startsWith('/copy') || pathname === '/ai/script' || pathname.startsWith('/ai/script')) {
+    return 'copy'
+  }
+  if (pathname === '/ai' || pathname.startsWith('/ai/')) return 'copy'
   return 'overview'
 }
 
@@ -373,11 +468,16 @@ export function matchTools(query: string, tools: ToolItem[] = allTools): ToolIte
   if (!q) return tools
 
   return tools.filter((tool) => {
+    const sectionLabel =
+      tool.section && tool.module !== 'copy'
+        ? sectionTitle(tool.module, tool.section)
+        : ''
     const haystack = [
       tool.label,
       tool.title,
       tool.desc,
       moduleLabels[tool.module],
+      sectionLabel,
       ...(tool.keywords ?? [])
     ]
       .join(' ')

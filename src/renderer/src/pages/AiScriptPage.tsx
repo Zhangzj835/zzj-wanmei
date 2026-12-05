@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { AiModelSelect } from '../components/AiModelSelect'
+import { MarkdownPreview } from '../components/MarkdownPreview'
 import { PageHeader } from '../components/PageHeader'
 import { ProgressBar } from '../components/ProgressBar'
 import type { AiScriptTemplate, TaskHistoryEntry } from '../../../shared/types'
@@ -110,7 +112,7 @@ export function AiScriptPage(): React.JSX.Element {
   return (
     <div>
       <PageHeader
-        title="AI 脚本编写"
+        title="视频脚本"
         description="按选题生成大纲、分镜或口播稿。需在设置中配置 Chat 类 API Key。"
       />
       <AiKeyGate hasAnyKey={hasAnyKey} />
@@ -118,18 +120,13 @@ export function AiScriptPage(): React.JSX.Element {
       <section className="panel">
         <div className="field">
           <label htmlFor="ai-script-model">模型</label>
-          <select
+          <AiModelSelect
             id="ai-script-model"
             value={selectedModelId}
-            onChange={(e) => setSelectedModelId(e.target.value)}
+            options={availableModels}
             disabled={busy}
-          >
-            {availableModels.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.label}
-              </option>
-            ))}
-          </select>
+            onChange={setSelectedModelId}
+          />
         </div>
         <div className="field">
           <label htmlFor="ai-script-topic">选题</label>
@@ -238,7 +235,7 @@ export function AiScriptPage(): React.JSX.Element {
               ) : null}
             </div>
           </div>
-          <pre className="ai-result-pre">{markdown}</pre>
+          <MarkdownPreview source={markdown} className="md-preview--result" />
         </section>
       ) : null}
 

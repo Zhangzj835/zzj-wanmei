@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { PageHeader } from '../components/PageHeader'
+import { ProviderIcon } from '../components/ProviderIcon'
 import { baseName } from '../utils/filePaths'
 import type {
   AiCredentialMode,
@@ -12,9 +13,15 @@ import type {
 } from '../../../shared/types'
 import {
   formatHistoryTime,
+  historyMediaPaths,
+  historyOutputMarkdown,
   historyOutputText,
+  historyTextDocPaths,
+  isPathOnlyOutput,
   summarizeHistoryInput
 } from './ai/aiHistoryUtils'
+import { HistoryMediaPreview } from './ai/HistoryMediaPreview'
+import { HistoryTextOutput } from './ai/HistoryTextOutput'
 import '../styles/components.css'
 
 const KEY_DRAFT_IDS: AiProviderId[] = [
@@ -22,7 +29,8 @@ const KEY_DRAFT_IDS: AiProviderId[] = [
   'deepseek',
   'dashscope',
   'siliconflow',
-  'kling'
+  'kling',
+  'volcengine'
 ]
 
 export function SettingsPage(): React.JSX.Element {
@@ -43,6 +51,12 @@ export function SettingsPage(): React.JSX.Element {
   const [message, setMessage] = useState<{ type: 'ok' | 'err'; text: string } | null>(null)
   const [saving, setSaving] = useState(false)
   const [expandedHistoryId, setExpandedHistoryId] = useState<string | null>(null)
+  const [pingingId, setPingingId] = useState<AiProviderId | null>(null)
+  const [pingDialog, setPingDialog] = useState<{
+    ok: boolean
+    title: string
+    detail: string
+  } | null>(null)
 
   const reload = useCallback(async () => {
     const [s, h, p, c, session] = await Promise.all([
@@ -110,11 +124,25 @@ export function SettingsPage(): React.JSX.Element {
   }
 
   async function ping(id: AiProviderId): Promise<void> {
-    const r = await window.wanmeiAPI.aiPing(id)
-    setMessage({
-      type: r.ok ? 'ok' : 'err',
-      text: `${r.providerId}: ${r.message}${r.latencyMs != null ? ` (${r.latencyMs}ms)` : ''}`
-    })
+    setPingingId(id)
+    try {
+      const r = await window.wanmeiAPI.aiPing(id)
+      const label = providerLabel(id)
+      const latency = r.latencyMs != null ? `（${r.latencyMs}ms）` : ''
+      setPingDialog({
+        ok: r.ok,
+        title: r.ok ? `${label} 连通成功` : `${label} 连通失败`,
+        detail: `${r.message}${latency}`
+      })
+    } catch (err) {
+      setPingDialog({
+        ok: false,
+        title: `${providerLabel(id)} 连通失败`,
+        detail: err instanceof Error ? err.message : String(err)
+      })
+    } finally {
+      setPingingId(null)
+    }
   }
 
   async function saveApiBase(): Promise<void> {
@@ -202,7 +230,9 @@ export function SettingsPage(): React.JSX.Element {
       <section className="panel">
         <h2 className="panel__title">AI 凭证</h2>
         <p className="field-hint">
-          支持厂商：OpenAI、DeepSeek、通义（DashScope）、SiliconFlow、可灵。申请 Key 后填入即可；也可用账号代理（需自建后端）。
+          支持厂商：OpenAI、DeepSeek、通义（DashScope）、SiliconFlow、可灵、火山方舟。申请 Key
+          后填入即可；也可用账号代理（需自建后端）。火山方舟请在控制台开通豆包 / Seedream /
+          Seedance 后再用对应 Model ID。
         </p>
         <div className="field">
           <label htmlFor="ai-cred-mode">凭证路由</label>
@@ -223,13 +253,16 @@ export function SettingsPage(): React.JSX.Element {
           const st = providerStatus(id)
           return (
             <div key={id} className="field" style={{ marginTop: 16 }}>
-              <label>
-                {providerLabel(id)}
-                {st?.configured ? (
-                  <span className="field-hint"> · 已配置 {st.keyHint || ''}</span>
-                ) : (
-                  <span className="field-hint"> · 未配置</span>
-                )}
+              <label className="provider-label">
+                <ProviderIcon providerId={id} size={20} />
+                <span>
+                  {providerLabel(id)}
+                  {st?.configured ? (
+                    <span className="field-hint"> · 已配置 {st.keyHint || ''}</span>
+                  ) : (
+                    <span className="field-hint"> · 未配置</span>
+                  )}
+                </span>
               </label>
               <div className="field__row">
                 <input
@@ -242,8 +275,13 @@ export function SettingsPage(): React.JSX.Element {
                 <button type="button" className="btn btn--secondary" onClick={() => void saveKey(id)}>
                   保存
                 </button>
-                <button type="button" className="btn btn--ghost" onClick={() => void ping(id)}>
-                  测试连通
+                <button
+                  type="button"
+                  className="btn btn--ghost"
+                  disabled={pingingId !== null}
+                  onClick={() => void ping(id)}
+                >
+                  {pingingId === id ? '测试中…' : '测试连通'}
                 </button>
                 {st?.configured ? (
                   <button type="button" className="btn btn--ghost" onClick={() => void clearKey(id)}>
@@ -326,7 +364,12 @@ export function SettingsPage(): React.JSX.Element {
             {history.map((h) => {
               const open = expandedHistoryId === h.id
               const inputSummary = summarizeHistoryInput(h.input)
+              const mdOut = historyOutputMarkdown(h.output)
               const textOut = historyOutputText(h.output)
+              const mediaPaths = historyMediaPaths(h)
+              const docPaths = historyTextDocPaths(h)
+              const pathOnly = isPathOnlyOutput(h.output)
+              const hasTextOut = Boolean(mdOut || textOut || docPaths.length)
               const hasIo = Boolean(h.input || h.output || h.error)
               return (
                 <li key={h.id} className="file-list__item ai-history-item">
@@ -347,14 +390,28 @@ export function SettingsPage(): React.JSX.Element {
                             <pre className="ai-history-pre">{JSON.stringify(h.input, null, 2)}</pre>
                           </div>
                         ) : null}
-                        {h.output ? (
+                        {hasTextOut || mediaPaths.length || (h.output && !pathOnly) ? (
                           <div className="ai-history-block">
                             <div className="ai-history-block__title">输出</div>
-                            {textOut ? (
-                              <pre className="ai-history-pre">{textOut}</pre>
-                            ) : (
-                              <pre className="ai-history-pre">{JSON.stringify(h.output, null, 2)}</pre>
-                            )}
+                            {hasTextOut ? (
+                              <HistoryTextOutput
+                                markdown={mdOut}
+                                text={mdOut ? null : textOut}
+                                docPaths={docPaths}
+                              />
+                            ) : null}
+                            {mediaPaths.length ? (
+                              <div className="ai-history-media-list">
+                                {mediaPaths.map((p) => (
+                                  <HistoryMediaPreview key={p} path={p} />
+                                ))}
+                              </div>
+                            ) : null}
+                            {!hasTextOut && !mediaPaths.length && h.output && !pathOnly ? (
+                              <pre className="ai-history-pre">
+                                {JSON.stringify(h.output, null, 2)}
+                              </pre>
+                            ) : null}
                           </div>
                         ) : null}
                         {h.error ? (
@@ -376,15 +433,6 @@ export function SettingsPage(): React.JSX.Element {
                         {open ? '收起' : '详情'}
                       </button>
                     ) : null}
-                    {h.revealPath ? (
-                      <button
-                        type="button"
-                        className="btn btn--ghost"
-                        onClick={() => void window.wanmeiAPI.showItemInFolder(h.revealPath!)}
-                      >
-                        打开位置
-                      </button>
-                    ) : null}
                   </div>
                 </li>
               )
@@ -392,6 +440,38 @@ export function SettingsPage(): React.JSX.Element {
           </ul>
         )}
       </section>
+
+      {pingDialog ? (
+        <div
+          className="modal-backdrop"
+          role="presentation"
+          onClick={() => setPingDialog(null)}
+        >
+          <div
+            className="modal"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="ping-dialog-title"
+            aria-describedby="ping-dialog-detail"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 id="ping-dialog-title" className="modal__title">
+              {pingDialog.title}
+            </h3>
+            <p
+              id="ping-dialog-detail"
+              className={`modal__body ${pingDialog.ok ? 'modal__body--ok' : 'modal__body--err'}`}
+            >
+              {pingDialog.detail}
+            </p>
+            <div className="modal__actions">
+              <button type="button" className="btn btn--primary" onClick={() => setPingDialog(null)}>
+                知道了
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   )
 }

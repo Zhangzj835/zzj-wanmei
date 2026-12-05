@@ -1,6 +1,12 @@
 import { app, BrowserWindow, shell, ipcMain, dialog } from 'electron'
 import { join } from 'path'
 import { setupApplicationMenu } from './menu'
+import {
+  registerMediaProtocolHandler,
+  registerMediaSchemePrivileged
+} from './services/media-protocol'
+
+registerMediaSchemePrivileged()
 import { getConfig, getSession, login, logout, setApiBaseUrl } from './services/auth'
 import {
   changeResolution,
@@ -185,6 +191,16 @@ function registerIpc(): void {
     return result.filePaths
   })
 
+  ipcMain.handle('dialog:openVideo', async () => {
+    const result = await dialog.showOpenDialog({
+      title: '选择视频文件',
+      properties: ['openFile'],
+      filters: VIDEO_FILTERS
+    })
+    if (result.canceled || !result.filePaths[0]) return null
+    return result.filePaths[0]
+  })
+
   ipcMain.handle('dialog:openImages', async () => {
     const result = await dialog.showOpenDialog({
       title: '选择图片文件（可多选）',
@@ -236,6 +252,41 @@ function registerIpc(): void {
 
   ipcMain.handle('shell:showItem', async (_e, fullPath: string) => {
     shell.showItemInFolder(fullPath)
+  })
+
+  ipcMain.handle('dialog:exportFile', async (_e, sourcePath: string, defaultName?: string) => {
+    const { basename, extname } = await import('path')
+    const { copyFileSync, existsSync } = await import('fs')
+    if (!sourcePath || !existsSync(sourcePath)) {
+      throw new Error('源文件不存在')
+    }
+    const ext = extname(sourcePath).replace(/^\./, '') || 'png'
+    const result = await dialog.showSaveDialog({
+      title: '导出文件',
+      defaultPath: defaultName || basename(sourcePath),
+      filters: [
+        { name: '图片', extensions: [ext, 'png', 'jpg', 'jpeg', 'webp'] },
+        { name: '所有文件', extensions: ['*'] }
+      ]
+    })
+    if (result.canceled || !result.filePath) return null
+    copyFileSync(sourcePath, result.filePath)
+    return result.filePath
+  })
+
+  ipcMain.handle('fs:readTextFile', async (_e, fullPath: string) => {
+    const { existsSync, readFileSync, statSync } = await import('fs')
+    if (!fullPath || typeof fullPath !== 'string') {
+      throw new Error('路径无效')
+    }
+    if (!existsSync(fullPath)) {
+      throw new Error('文件不存在')
+    }
+    const size = statSync(fullPath).size
+    if (size > 2_000_000) {
+      throw new Error('文件过大，无法预览')
+    }
+    return readFileSync(fullPath, 'utf8')
   })
 
   ipcMain.handle('video:probe', async (_e, inputPath: string) => {
@@ -1556,6 +1607,7 @@ function registerIpc(): void {
 }
 
 app.whenReady().then(() => {
+  registerMediaProtocolHandler()
   setupApplicationMenu()
   registerIpc()
   createWindow()

@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { TaskHistoryEntry } from '../../../../shared/types'
-import { baseName } from '../../utils/filePaths'
 import {
   formatHistoryTime,
-  historyOutputPaths,
+  historyMediaPaths,
+  historyOutputMarkdown,
   historyOutputText,
+  historyTextDocPaths,
+  isPathOnlyOutput,
   summarizeHistoryInput
 } from './aiHistoryUtils'
+import { HistoryMediaPreview } from './HistoryMediaPreview'
+import { HistoryTextOutput } from './HistoryTextOutput'
 
 export function AiHistoryPanel(props: {
   tool: string
@@ -43,8 +47,12 @@ export function AiHistoryPanel(props: {
         {items.map((entry) => {
           const summary = summarizeHistoryInput(entry.input)
           const open = expandedId === entry.id
-          const paths = historyOutputPaths(entry)
+          const mediaPaths = historyMediaPaths(entry)
+          const docPaths = historyTextDocPaths(entry)
+          const mdOut = historyOutputMarkdown(entry.output)
           const textOut = historyOutputText(entry.output)
+          const pathOnly = isPathOnlyOutput(entry.output)
+          const hasTextOut = Boolean(mdOut || textOut || docPaths.length)
           const ok = entry.successCount > 0
           return (
             <li key={entry.id} className="file-list__item ai-history-item">
@@ -64,14 +72,28 @@ export function AiHistoryPanel(props: {
                         <pre className="ai-history-pre">{JSON.stringify(entry.input, null, 2)}</pre>
                       </div>
                     ) : null}
-                    {entry.output ? (
+                    {hasTextOut || mediaPaths.length || (entry.output && !pathOnly) ? (
                       <div className="ai-history-block">
                         <div className="ai-history-block__title">输出</div>
-                        {textOut ? (
-                          <pre className="ai-history-pre">{textOut}</pre>
-                        ) : (
-                          <pre className="ai-history-pre">{JSON.stringify(entry.output, null, 2)}</pre>
-                        )}
+                        {hasTextOut ? (
+                          <HistoryTextOutput
+                            markdown={mdOut}
+                            text={mdOut ? null : textOut}
+                            docPaths={docPaths}
+                          />
+                        ) : null}
+                        {mediaPaths.length ? (
+                          <div className="ai-history-media-list">
+                            {mediaPaths.map((p) => (
+                              <HistoryMediaPreview key={p} path={p} />
+                            ))}
+                          </div>
+                        ) : null}
+                        {!hasTextOut && !mediaPaths.length && entry.output && !pathOnly ? (
+                          <pre className="ai-history-pre">
+                            {JSON.stringify(entry.output, null, 2)}
+                          </pre>
+                        ) : null}
                       </div>
                     ) : null}
                     {entry.error && !entry.output ? (
@@ -79,22 +101,6 @@ export function AiHistoryPanel(props: {
                         <div className="ai-history-block__title">错误</div>
                         <pre className="ai-history-pre">{entry.error}</pre>
                       </div>
-                    ) : null}
-                    {paths.length ? (
-                      <ul className="ai-history-paths">
-                        {paths.map((p) => (
-                          <li key={p}>
-                            <span title={p}>{baseName(p)}</span>
-                            <button
-                              type="button"
-                              className="btn btn--ghost"
-                              onClick={() => void window.wanmeiAPI.showItemInFolder(p)}
-                            >
-                              打开位置
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
                     ) : null}
                   </div>
                 ) : null}

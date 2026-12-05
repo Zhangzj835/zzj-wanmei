@@ -3,9 +3,10 @@ import { useEffect, useMemo, useState } from 'react'
 import type { AuthSession } from '../../../shared/types'
 import wanmeiLogo from '../assets/wanmei-logo.svg'
 import {
-  aiTools,
   audioTools,
+  copyTools,
   getModuleFromPath,
+  groupToolsBySection,
   imageTools,
   moduleDefaults,
   type ToolItem,
@@ -19,14 +20,14 @@ const moduleTabs: Array<{ id: 'overview' | ToolModule; label: string; to: string
   { id: 'video', label: '视频', to: moduleDefaults.video },
   { id: 'image', label: '图片', to: moduleDefaults.image },
   { id: 'audio', label: '音频', to: moduleDefaults.audio },
-  { id: 'ai', label: 'AI', to: moduleDefaults.ai }
+  { id: 'copy', label: '文案', to: moduleDefaults.copy }
 ]
 
 const sidebarByModule: Record<ToolModule, ToolItem[]> = {
   video: videoTools,
   image: imageTools,
   audio: audioTools,
-  ai: aiTools
+  copy: copyTools
 }
 
 export function AppShell(): React.JSX.Element {
@@ -38,6 +39,10 @@ export function AppShell(): React.JSX.Element {
   )
   const sidebarItems =
     activeModule === 'overview' ? [] : sidebarByModule[activeModule]
+  const sidebarGroups = useMemo(() => {
+    if (activeModule === 'overview' || sidebarItems.length === 0) return []
+    return groupToolsBySection(sidebarItems, activeModule)
+  }, [activeModule, sidebarItems])
   const showSidebar = sidebarItems.length > 0
 
   useEffect(() => {
@@ -87,19 +92,21 @@ export function AppShell(): React.JSX.Element {
         {showSidebar ? (
           <aside className="shell__sidebar" aria-label="功能导航">
             <nav className="shell__nav">
-              <p className="shell__section">
-                {moduleTabs.find((tab) => tab.id === activeModule)?.label}
-              </p>
-              {sidebarItems.map((item) => (
-                <NavLink
-                  key={item.to}
-                  to={item.to}
-                  className={({ isActive }) =>
-                    `shell__link${isActive ? ' shell__link--active' : ''}`
-                  }
-                >
-                  {item.label}
-                </NavLink>
+              {sidebarGroups.map((group, index) => (
+                <div key={`${group.id}-${index}`} className="shell__group">
+                  {group.label ? <p className="shell__section">{group.label}</p> : null}
+                  {group.items.map((item) => (
+                    <NavLink
+                      key={item.to}
+                      to={item.to}
+                      className={({ isActive }) =>
+                        `shell__link${isActive ? ' shell__link--active' : ''}`
+                      }
+                    >
+                      {item.label}
+                    </NavLink>
+                  ))}
+                </div>
               ))}
             </nav>
           </aside>

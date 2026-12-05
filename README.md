@@ -44,13 +44,13 @@
 
 ### AI（v0.2.0）
 
-- 脚本编写（DeepSeek / 通义千问 / OpenAI）
-- 图片生成（通义万相 / OpenAI / SiliconFlow）
+- 脚本编写（DeepSeek / 通义千问 / OpenAI / 火山方舟豆包）
+- 图片生成（通义万相 / OpenAI / SiliconFlow / 火山方舟 Seedream）
 - 音频生成 TTS（OpenAI / 通义）
-- 视频生成（可灵 / 通义万相视频）
+- 视频生成（可灵 / 通义万相视频 / 火山方舟 Seedance）
 - 去水印（本地 FFmpeg delogo，框选区域）
 
-在 **设置 → AI 凭证** 填写各厂商 API Key（本机加密存储）。也可配置 `apiBaseUrl` 登录后走账号代理（`preferAccount`）。
+在 **设置 → AI 凭证** 填写各厂商 API Key（本机加密存储）。火山方舟使用[方舟控制台](https://console.volcengine.com/ark)的 API Key，并开通对应模型。也可配置 `apiBaseUrl` 登录后走账号代理（`preferAccount`）。
 
 手动验收清单见 [docs/qa-v0.2.0.md](docs/qa-v0.2.0.md)。
 
