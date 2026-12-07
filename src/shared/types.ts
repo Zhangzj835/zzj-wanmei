@@ -344,6 +344,21 @@ export interface AuthSession {
   mode: 'guest' | 'online'
   /** 登录后访问自建后端的 Bearer token；guest 为 null */
   accessToken: string | null
+  /** 头像 URL（后端绝对地址） */
+  avatarUrl?: string | null
+  /** 积分余额 */
+  balance?: number | null
+}
+
+/** 后端 /v1/me 资料 */
+export interface AccountProfile {
+  userId: string
+  username: string
+  displayName: string
+  avatarUrl: string | null
+  balance: number
+  role: string
+  status: string
 }
 
 export interface AppConfig {

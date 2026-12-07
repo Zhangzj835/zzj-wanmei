@@ -54,7 +54,8 @@ export function useAiModels(capability: AiCapability): {
   }, [models, providers])
 
   const selected = availableModels.find((m) => m.id === selectedModelId) || availableModels[0]
-  const hasAnyKey = providers.some((p) => p.configured)
+  const hasAnyKey =
+    providers.some((p) => p.configured) || availableModels.some((m) => m.providerId === 'wanmei')
 
   return {
     providers,

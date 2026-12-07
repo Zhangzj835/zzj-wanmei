@@ -3,7 +3,8 @@ import type {
   AiChatRequest,
   AiChatResult,
   AiImageGenerateRequest,
-  AiProviderId
+  AiProviderId,
+  AiVideoGenerateRequest
 } from '../../../../shared/types'
 import { authHeaders, fetchBinary, fetchJson } from '../http'
 import type { AiBinaryResult, AiJobHandle, AiProvider, AiRequestContext } from '../types'
@@ -132,6 +133,66 @@ export function createOpenAiCompatibleProvider(opts: {
         bytes,
         mime: format === 'wav' ? 'audio/wav' : 'audio/mpeg',
         ext: format
+      }
+    },
+
+    async generateVideo(req: AiVideoGenerateRequest, ctx: AiRequestContext): Promise<AiJobHandle> {
+      if (!opts.capabilities.includes('video')) {
+        throw new AiError(`${opts.label} 不支持视频生成`, 'UNSUPPORTED')
+      }
+      const data = await fetchJson<{
+        id?: string
+        status?: string
+        error?: string
+      }>(`${trimSlash(ctx.baseUrl)}/videos/generations`, {
+        method: 'POST',
+        headers: authHeaders(ctx.apiKey, ctx.accessToken),
+        body: {
+          model: req.model,
+          prompt: req.prompt,
+          durationSec: req.durationSec,
+          aspectRatio: req.aspectRatio,
+          imageBase64: undefined
+        },
+        signal: ctx.signal,
+        timeoutMs: 120_000
+      })
+      const remoteJobId = data.id
+      if (!remoteJobId) throw new AiError('视频任务未返回 id', 'EMPTY_RESPONSE')
+      return {
+        remoteJobId,
+        providerId: opts.id,
+        status: data.status === 'failed' ? 'failed' : 'running',
+        error: data.error,
+        percent: 5,
+        message: '已提交账号代理视频任务'
+      }
+    },
+
+    async pollVideo(remoteJobId: string, ctx: AiRequestContext): Promise<AiJobHandle> {
+      const data = await fetchJson<{
+        id?: string
+        status?: string
+        error?: string
+        result?: { url?: string }
+      }>(`${trimSlash(ctx.baseUrl)}/jobs/${encodeURIComponent(remoteJobId)}`, {
+        headers: authHeaders(ctx.apiKey, ctx.accessToken),
+        signal: ctx.signal
+      })
+      const st = (data.status || '').toLowerCase()
+      let status: AiJobHandle['status'] = 'running'
+      if (st === 'succeeded' || st === 'success') status = 'succeeded'
+      else if (st === 'failed') status = 'failed'
+      else if (st === 'cancelled' || st === 'canceled') status = 'cancelled'
+      else if (st === 'queued') status = 'queued'
+      return {
+        remoteJobId,
+        providerId: opts.id,
+        status,
+        resultUrl: data.result?.url,
+        error: data.error,
+        percent: status === 'succeeded' ? 100 : status === 'failed' ? 100 : 40,
+        message: status === 'running' ? '账号代理生成中…' : undefined
       }
     },
 

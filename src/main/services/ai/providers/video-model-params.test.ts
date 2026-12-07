@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { listModelsForCapability } from './index'
+import { listModelsForCapabilitySync } from './index'
 import { dashscopeVideoSize, dashscopeProvider } from './dashscope'
 import { klingProvider } from './kling'
 
 describe('listModelsForCapability video params', () => {
   it('attaches params from catalog models', () => {
-    const models = listModelsForCapability('video')
+    const models = listModelsForCapabilitySync('video')
     const seedance = models.find((m) => m.id.includes('doubao-seedance-2-5-260628'))
     expect(seedance?.params?.resolutions).toContain('720p')
     expect(seedance?.params?.inputModes).toContain('omni')

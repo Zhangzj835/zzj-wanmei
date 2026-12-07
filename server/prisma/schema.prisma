@@ -1,0 +1,136 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  user
+  admin
+}
+
+enum UserStatus {
+  active
+  disabled
+}
+
+enum AiCapability {
+  chat
+  image
+  audio
+  video
+  inpaint
+}
+
+enum UnitType {
+  per_1k_tokens
+  per_image
+  per_request
+  per_second_video
+}
+
+enum LedgerReason {
+  recharge
+  consume
+  adjust
+  freeze
+  unfreeze
+}
+
+enum JobStatus {
+  queued
+  running
+  succeeded
+  failed
+  cancelled
+}
+
+model User {
+  id           String     @id @default(cuid())
+  username     String     @unique
+  passwordHash String
+  displayName  String
+  avatarUrl    String?
+  role         UserRole   @default(user)
+  status       UserStatus @default(active)
+  /// 积分余额（整数，最小单位）
+  balance      Int        @default(0)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  sessions Session[]
+  ledger   LedgerEntry[]
+  jobs     UsageJob[]
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model AiModel {
+  id               String       @id @default(cuid())
+  /// 代理对外 model id（客户端选用）
+  modelId          String       @unique
+  label            String
+  capability       AiCapability
+  upstreamProvider String
+  upstreamModel    String
+  unitPrice        Int
+  unitType         UnitType
+  enabled          Boolean      @default(true)
+  sortOrder        Int          @default(0)
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  jobs UsageJob[]
+}
+
+model LedgerEntry {
+  id           String       @id @default(cuid())
+  userId       String
+  delta        Int
+  balanceAfter Int
+  reason       LedgerReason
+  refJobId     String?
+  meta         String?
+  createdAt    DateTime     @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+model UsageJob {
+  id            String       @id @default(cuid())
+  userId        String
+  capability    AiCapability
+  modelId       String?
+  status        JobStatus    @default(queued)
+  upstreamJobId String?
+  costEstimated Int          @default(0)
+  costFinal     Int?
+  frozenAmount  Int          @default(0)
+  requestMeta   String?
+  resultMeta    String?
+  errorMessage  String?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+  finishedAt    DateTime?
+
+  user  User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  model AiModel? @relation(fields: [modelId], references: [modelId])
+
+  @@index([userId, createdAt])
+  @@index([status])
+}

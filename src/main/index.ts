@@ -7,7 +7,18 @@ import {
 } from './services/media-protocol'
 
 registerMediaSchemePrivileged()
-import { getConfig, getSession, login, logout, setApiBaseUrl } from './services/auth'
+import {
+  changePassword,
+  getConfig,
+  getMe,
+  getSession,
+  loadPersistedAuth,
+  login,
+  logout,
+  setApiBaseUrl,
+  updateProfile,
+  uploadAvatar
+} from './services/auth'
 import {
   changeResolution,
   computeTargetSize,
@@ -1604,9 +1615,29 @@ function registerIpc(): void {
     login(username, password)
   )
   ipcMain.handle('auth:logout', () => logout())
+  ipcMain.handle('auth:getMe', () => getMe())
+  ipcMain.handle('auth:updateProfile', (_e, patch: { displayName?: string }) =>
+    updateProfile(patch)
+  )
+  ipcMain.handle('auth:changePassword', (_e, oldPassword: string, newPassword: string) =>
+    changePassword(oldPassword, newPassword)
+  )
+  ipcMain.handle('auth:uploadAvatar', async (_e) => {
+    const { dialog, BrowserWindow } = await import('electron')
+    const win = BrowserWindow.getFocusedWindow()
+    const opts = {
+      title: '选择头像',
+      filters: [{ name: '图片', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif'] }],
+      properties: ['openFile' as const]
+    }
+    const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
+    if (r.canceled || !r.filePaths[0]) return null
+    return uploadAvatar(r.filePaths[0])
+  })
 }
 
 app.whenReady().then(() => {
+  loadPersistedAuth()
   registerMediaProtocolHandler()
   setupApplicationMenu()
   registerIpc()

@@ -25,6 +25,7 @@ import type {
   AudioMixTrack,
   AudioReplaceAlign,
   AudioVolumeMode,
+  AccountProfile,
   AuthSession,
   AppConfig,
   BatchResult,
@@ -398,6 +399,10 @@ export interface WanmeiAPI {
   setApiBaseUrl: (url: string) => Promise<AppConfig>
   login: (username: string, password: string) => Promise<AuthSession>
   logout: () => Promise<AuthSession>
+  getMe: () => Promise<AccountProfile>
+  updateProfile: (patch: { displayName?: string }) => Promise<AccountProfile>
+  changePassword: (oldPassword: string, newPassword: string) => Promise<void>
+  uploadAvatar: () => Promise<AccountProfile | null>
   aiListProviders: () => Promise<AiProviderStatus[]>
   aiListModels: (capability: AiCapability) => Promise<AiModelOption[]>
   aiSetApiKey: (
@@ -563,6 +568,11 @@ const api: WanmeiAPI = {
   setApiBaseUrl: (url) => ipcRenderer.invoke('auth:setApiBaseUrl', url),
   login: (username, password) => ipcRenderer.invoke('auth:login', username, password),
   logout: () => ipcRenderer.invoke('auth:logout'),
+  getMe: () => ipcRenderer.invoke('auth:getMe'),
+  updateProfile: (patch) => ipcRenderer.invoke('auth:updateProfile', patch),
+  changePassword: (oldPassword, newPassword) =>
+    ipcRenderer.invoke('auth:changePassword', oldPassword, newPassword),
+  uploadAvatar: () => ipcRenderer.invoke('auth:uploadAvatar'),
   aiListProviders: () => ipcRenderer.invoke('ai:listProviders'),
   aiListModels: (capability) => ipcRenderer.invoke('ai:listModels', capability),
   aiSetApiKey: (providerId, apiKey) => ipcRenderer.invoke('ai:setApiKey', providerId, apiKey),

@@ -1,21 +1,32 @@
 {
   "name": "wanmei",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "万媒 - 多媒体处理客户端",
   "main": "./out/main/index.js",
   "author": "万媒",
   "license": "MIT",
+  "private": true,
+  "workspaces": [
+    "server",
+    "admin"
+  ],
   "scripts": {
     "dev": "electron-vite dev",
+    "dev:server": "npm run dev -w @wanmei/server",
+    "dev:admin": "npm run dev -w @wanmei/admin",
     "build": "electron-vite build",
     "preview": "electron-vite preview",
     "build:win": "npm run icons:generate && npm run build && electron-builder --win",
     "build:mac": "npm run icons:generate && npm run build && electron-builder --mac",
     "typecheck": "tsc --noEmit -p tsconfig.web.json && tsc --noEmit -p tsconfig.node.json",
+    "typecheck:all": "npm run typecheck && npm run typecheck -w @wanmei/server",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:server": "npm run test -w @wanmei/server",
     "ffmpeg:fetch": "node scripts/fetch-ffmpeg.mjs",
-    "icons:generate": "node scripts/generate-icons.mjs"
+    "icons:generate": "node scripts/generate-icons.mjs",
+    "db:push": "npm run db:push -w @wanmei/server",
+    "db:seed": "npm run db:seed -w @wanmei/server"
   },
   "dependencies": {
     "@uptotec/background-removal-node": "^1.4.9",

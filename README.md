@@ -1,6 +1,6 @@
 # 万媒
 
-本地多媒体处理 + AI 创作 PC 客户端（Electron + React + FFmpeg / Sharp）。支持视频、图片、独立音频批量工具，以及 AI 脚本 / 图音视频生成与去水印。API Key 可自备；账号代理（自建后端）已预留。
+本地多媒体处理 + AI 创作 PC 客户端（Electron + React + FFmpeg / Sharp）。支持视频、图片、独立音频批量工具，以及 AI 脚本 / 图音视频生成与去水印。API Key 可自备；**v0.3.0** 起提供自建后端账号代理、预付积分计费与管理后台。
 
 ## 功能一览
 
@@ -100,9 +100,24 @@ npm run dev
 
 顶栏「设置」可配置默认输出目录、GPU、AI Key / 凭证路由、apiBaseUrl 与登录，并查看最近任务（本地 JSON）。多数工具页支持拖放选文件。
 
-## 登录与代理
+## 登录与代理（v0.3.0）
 
-`src/main/services/auth.ts` 支持 `POST {apiBaseUrl}/v1/auth/login`。未配置后端时保持访客模式，不影响自备 Key。账号代理契约：`/v1/chat`、`/v1/images`、`/v1/audio`、`/v1/videos` 等（OpenAI 兼容风格）。
+本仓 monorepo：`server/`（Hono + PostgreSQL + Prisma）、`admin/`（管理后台）。
+
+```bash
+npm install
+cp server/.env.example server/.env
+npm run db:push
+npm run db:seed
+npm run dev:server    # http://127.0.0.1:8787
+npm run dev:admin     # http://127.0.0.1:5174
+```
+
+数据库默认 SQLite（`server/prisma/dev.db`），无需 Docker。
+
+默认管理员：`admin` / `admin123`。客户端设置中填写 `apiBaseUrl=http://127.0.0.1:8787`，登录后可将凭证模式设为「优先账号代理」。支持改昵称/头像/密码与余额展示。上游 Key 配在 `server/.env`。
+
+手动验收：[docs/qa-v0.3.0.md](docs/qa-v0.3.0.md)。
 
 ## UI 设计
 

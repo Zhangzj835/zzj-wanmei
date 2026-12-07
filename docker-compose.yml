@@ -1,0 +1,16 @@
+# 可选：若日后将 Prisma datasource 切回 PostgreSQL 再用。
+# 当前默认使用 SQLite（server/prisma/dev.db），无需本文件。
+services:
+  postgres:
+    image: postgres:16-alpine
+    ports:
+      - '5432:5432'
+    environment:
+      POSTGRES_USER: wanmei
+      POSTGRES_PASSWORD: wanmei
+      POSTGRES_DB: wanmei
+    volumes:
+      - wanmei_pg:/var/lib/postgresql/data
+
+volumes:
+  wanmei_pg:

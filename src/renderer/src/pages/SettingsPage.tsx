@@ -8,6 +8,7 @@ import type {
   AiProviderId,
   AiProviderStatus,
   AppConfig,
+  AuthSession,
   TaskHistoryEntry,
   UserSettings
 } from '../../../shared/types'
@@ -47,7 +48,10 @@ export function SettingsPage(): React.JSX.Element {
   const [apiBaseDraft, setApiBaseDraft] = useState('')
   const [loginUser, setLoginUser] = useState('')
   const [loginPass, setLoginPass] = useState('')
-  const [sessionLabel, setSessionLabel] = useState('访客')
+  const [session, setSession] = useState<AuthSession | null>(null)
+  const [nickDraft, setNickDraft] = useState('')
+  const [oldPass, setOldPass] = useState('')
+  const [newPass, setNewPass] = useState('')
   const [message, setMessage] = useState<{ type: 'ok' | 'err'; text: string } | null>(null)
   const [saving, setSaving] = useState(false)
   const [expandedHistoryId, setExpandedHistoryId] = useState<string | null>(null)
@@ -71,7 +75,8 @@ export function SettingsPage(): React.JSX.Element {
     setProviders(p)
     setConfig(c)
     setApiBaseDraft(c.apiBaseUrl || '')
-    setSessionLabel(session.displayName)
+    setSession(session)
+    setNickDraft(session.displayName || '')
   }, [])
 
   useEffect(() => {
@@ -154,9 +159,12 @@ export function SettingsPage(): React.JSX.Element {
   async function doLogin(): Promise<void> {
     try {
       const s = await window.wanmeiAPI.login(loginUser.trim(), loginPass)
-      setSessionLabel(s.displayName)
+      setSession(s)
+      setNickDraft(s.displayName)
       setMessage({ type: 'ok', text: '登录成功' })
       setLoginPass('')
+      const p = await window.wanmeiAPI.aiListProviders()
+      setProviders(p)
     } catch (err) {
       setMessage({ type: 'err', text: err instanceof Error ? err.message : String(err) })
     }
@@ -164,8 +172,67 @@ export function SettingsPage(): React.JSX.Element {
 
   async function doLogout(): Promise<void> {
     const s = await window.wanmeiAPI.logout()
-    setSessionLabel(s.displayName)
+    setSession(s)
+    setNickDraft(s.displayName)
     setMessage({ type: 'ok', text: '已退出登录' })
+    const p = await window.wanmeiAPI.aiListProviders()
+    setProviders(p)
+  }
+
+  async function refreshMe(): Promise<void> {
+    try {
+      const me = await window.wanmeiAPI.getMe()
+      setSession((prev) =>
+        prev
+          ? {
+              ...prev,
+              displayName: me.displayName,
+              avatarUrl: me.avatarUrl,
+              balance: me.balance
+            }
+          : prev
+      )
+      setNickDraft(me.displayName)
+      setMessage({ type: 'ok', text: '资料已刷新' })
+    } catch (err) {
+      setMessage({ type: 'err', text: err instanceof Error ? err.message : String(err) })
+    }
+  }
+
+  async function saveNick(): Promise<void> {
+    try {
+      const me = await window.wanmeiAPI.updateProfile({ displayName: nickDraft.trim() })
+      setSession((prev) =>
+        prev ? { ...prev, displayName: me.displayName, balance: me.balance } : prev
+      )
+      setMessage({ type: 'ok', text: '昵称已更新' })
+    } catch (err) {
+      setMessage({ type: 'err', text: err instanceof Error ? err.message : String(err) })
+    }
+  }
+
+  async function doChangePassword(): Promise<void> {
+    try {
+      await window.wanmeiAPI.changePassword(oldPass, newPass)
+      setOldPass('')
+      setNewPass('')
+      setMessage({ type: 'ok', text: '密码已修改' })
+    } catch (err) {
+      setMessage({ type: 'err', text: err instanceof Error ? err.message : String(err) })
+    }
+  }
+
+  async function pickAvatar(): Promise<void> {
+    try {
+      const me = await window.wanmeiAPI.uploadAvatar()
+      if (!me) return
+      setSession((prev) =>
+        prev ? { ...prev, avatarUrl: me.avatarUrl, displayName: me.displayName } : prev
+      )
+      setMessage({ type: 'ok', text: '头像已更新' })
+    } catch (err) {
+      setMessage({ type: 'err', text: err instanceof Error ? err.message : String(err) })
+    }
   }
 
   function providerLabel(id: AiProviderId): string {
@@ -295,9 +362,13 @@ export function SettingsPage(): React.JSX.Element {
       </section>
 
       <section className="panel">
-        <h2 className="panel__title">账号代理（预留）</h2>
+        <h2 className="panel__title">账号与代理</h2>
         <p className="field-hint">
-          当前会话：{sessionLabel}。配置 apiBaseUrl 后可登录；未部署后端时不影响自备 Key。
+          当前：{session?.displayName || '访客'}
+          {session?.authenticated && typeof session.balance === 'number'
+            ? ` · 余额 ${session.balance} 积分`
+            : ''}
+          。配置 apiBaseUrl 后可登录；未部署后端时不影响自备 Key。
         </p>
         <div className="field">
           <label htmlFor="api-base">apiBaseUrl</label>
@@ -307,7 +378,7 @@ export function SettingsPage(): React.JSX.Element {
               type="url"
               value={apiBaseDraft}
               onChange={(e) => setApiBaseDraft(e.target.value)}
-              placeholder="https://api.example.com"
+              placeholder="http://127.0.0.1:8787"
             />
             <button type="button" className="btn btn--secondary" onClick={() => void saveApiBase()}>
               保存
@@ -337,6 +408,68 @@ export function SettingsPage(): React.JSX.Element {
             退出
           </button>
         </div>
+        {session?.authenticated ? (
+          <div style={{ marginTop: 16 }}>
+            <div className="field__row" style={{ alignItems: 'center', marginBottom: 8 }}>
+              {session.avatarUrl ? (
+                <img
+                  src={session.avatarUrl}
+                  alt=""
+                  width={48}
+                  height={48}
+                  style={{ borderRadius: 8, objectFit: 'cover' }}
+                />
+              ) : (
+                <div
+                  style={{
+                    width: 48,
+                    height: 48,
+                    borderRadius: 8,
+                    background: 'var(--surface-2, #e2e8f0)'
+                  }}
+                />
+              )}
+              <button type="button" className="btn btn--ghost" onClick={() => void pickAvatar()}>
+                更换头像
+              </button>
+              <button type="button" className="btn btn--ghost" onClick={() => void refreshMe()}>
+                刷新余额
+              </button>
+            </div>
+            <div className="field__row">
+              <input
+                type="text"
+                placeholder="昵称"
+                value={nickDraft}
+                onChange={(e) => setNickDraft(e.target.value)}
+              />
+              <button type="button" className="btn btn--secondary" onClick={() => void saveNick()}>
+                保存昵称
+              </button>
+            </div>
+            <div className="field__row" style={{ marginTop: 8 }}>
+              <input
+                type="password"
+                placeholder="原密码"
+                value={oldPass}
+                onChange={(e) => setOldPass(e.target.value)}
+              />
+              <input
+                type="password"
+                placeholder="新密码"
+                value={newPass}
+                onChange={(e) => setNewPass(e.target.value)}
+              />
+              <button
+                type="button"
+                className="btn btn--secondary"
+                onClick={() => void doChangePassword()}
+              >
+                修改密码
+              </button>
+            </div>
+          </div>
+        ) : null}
       </section>
 
       {message ? (

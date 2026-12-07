@@ -23,7 +23,9 @@ export interface ResolvedRoute {
 }
 
 export function listProviderStatuses(): AiProviderStatus[] {
-  return listProviders()
+  const session = getSession()
+  const accountMode = resolveCredentialMode(session) === 'preferAccount'
+  const list: AiProviderStatus[] = listProviders()
     .filter((p) => p.id !== 'wanmei')
     .map((p) => ({
       id: p.id,
@@ -32,6 +34,16 @@ export function listProviderStatuses(): AiProviderStatus[] {
       configured: hasProviderApiKey(p.id),
       keyHint: getProviderKeyHint(p.id)
     }))
+  if (accountMode) {
+    list.unshift({
+      id: 'wanmei',
+      label: '万媒账号代理',
+      capabilities: getProvider('wanmei').capabilities,
+      configured: true,
+      keyHint: '账号代理'
+    })
+  }
+  return list
 }
 
 export function resolveCredentialMode(

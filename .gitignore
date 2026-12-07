@@ -9,4 +9,11 @@ resources/ffmpeg/**
 !resources/ffmpeg/.gitkeep
 .env
 .env.*
+!.env.example
+!**/.env.example
 *.local
+server/uploads/
+admin/dist/
+server/dist/
+server/prisma/*.db
+server/prisma/*.db-journal

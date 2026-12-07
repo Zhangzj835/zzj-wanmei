@@ -64,9 +64,10 @@ export function listProviders(): AiProvider[] {
   return Object.values(registry)
 }
 
-export function listModelsForCapability(capability: AiCapability): AiModelOption[] {
+export function listModelsForCapabilitySync(capability: AiCapability): AiModelOption[] {
   const out: AiModelOption[] = []
   for (const p of listProviders()) {
+    if (p.id === 'wanmei') continue
     if (!p.capabilities.includes(capability)) continue
     const catalog = p.modelCatalog?.[capability]
     if (catalog?.length) {
@@ -91,6 +92,51 @@ export function listModelsForCapability(capability: AiCapability): AiModelOption
     })
   }
   return out
+}
+
+/** 账号代理模式下从后端拉取模型；否则返回本地厂商 catalog */
+export async function listModelsForCapability(capability: AiCapability): Promise<AiModelOption[]> {
+  const { resolveCredentialMode } = await import('../ai-router')
+  const { getConfig, getSession } = await import('../../auth')
+  const { fetchJson } = await import('../http')
+  const session = getSession()
+  if (resolveCredentialMode(session) === 'preferAccount') {
+    const apiBaseUrl = getConfig().apiBaseUrl?.trim()
+    if (apiBaseUrl && session.accessToken) {
+      try {
+        const base = /\/v1$/i.test(apiBaseUrl.replace(/\/+$/, ''))
+          ? apiBaseUrl.replace(/\/+$/, '')
+          : `${apiBaseUrl.replace(/\/+$/, '')}/v1`
+        const data = await fetchJson<{
+          data?: Array<{ id: string; label?: string; capability?: string }>
+        }>(`${base}/models`, {
+          headers: { Authorization: `Bearer ${session.accessToken}`, Accept: 'application/json' }
+        })
+        const rows = (data.data || []).filter(
+          (m) => !m.capability || m.capability === capability
+        )
+        if (rows.length) {
+          return rows.map((m) => ({
+            id: `wanmei:${m.id}`,
+            label: m.label ? `万媒账号 · ${m.label}` : `万媒账号 · ${m.id}`,
+            providerId: 'wanmei' as AiProviderId,
+            capability
+          }))
+        }
+      } catch {
+        /* fall through */
+      }
+    }
+    return [
+      {
+        id: `wanmei:default`,
+        label: '万媒账号 · default',
+        providerId: 'wanmei',
+        capability
+      }
+    ]
+  }
+  return listModelsForCapabilitySync(capability)
 }
 
 export { registry as providerRegistry }
