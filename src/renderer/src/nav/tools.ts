@@ -1,4 +1,4 @@
-export type ToolModule = 'video' | 'image' | 'audio' | 'copy'
+export type ToolModule = 'video' | 'image' | 'audio' | 'copy' | 'workflow'
 
 /** 侧栏分组：生成 / 处理；文案模块可无 section */
 export type ToolSection = 'generate' | 'process'
@@ -399,20 +399,47 @@ export const copyTools: ToolItem[] = [
   }
 ]
 
-export const allTools: ToolItem[] = [...videoTools, ...imageTools, ...audioTools, ...copyTools]
+export const workflowTools: ToolItem[] = [
+  {
+    to: '/workflow',
+    label: '工作流列表',
+    title: '画布工作流',
+    desc: '节点画布编排文案、出图、图生视频、校验与拼接。',
+    module: 'workflow',
+    keywords: ['画布', '工作流', '节点', '流水线', '分镜', 'Comfy']
+  },
+  {
+    to: '/workflow/runs',
+    label: '运行历史',
+    title: '工作流运行历史',
+    desc: '查看本地工作流运行记录与状态。',
+    module: 'workflow',
+    keywords: ['运行', '历史', '任务']
+  }
+]
+
+export const allTools: ToolItem[] = [
+  ...videoTools,
+  ...imageTools,
+  ...audioTools,
+  ...copyTools,
+  ...workflowTools
+]
 
 export const moduleDefaults: Record<ToolModule, string> = {
   video: '/ai/video',
   image: '/ai/image',
   audio: '/ai/audio',
-  copy: '/ai/script'
+  copy: '/ai/script',
+  workflow: '/workflow'
 }
 
 export const moduleLabels: Record<ToolModule, string> = {
   video: '视频',
   image: '图片',
   audio: '音频',
-  copy: '文案'
+  copy: '文案',
+  workflow: '工作流'
 }
 
 /** 模块内「生成 / 处理」分组标题，如「视频生成」 */
@@ -459,6 +486,7 @@ export function getModuleFromPath(pathname: string): 'overview' | ToolModule {
   if (pathname.startsWith('/copy') || pathname === '/ai/script' || pathname.startsWith('/ai/script')) {
     return 'copy'
   }
+  if (pathname.startsWith('/workflow')) return 'workflow'
   if (pathname === '/ai' || pathname.startsWith('/ai/')) return 'copy'
   return 'overview'
 }

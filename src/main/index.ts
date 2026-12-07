@@ -51,6 +51,7 @@ import { getUserSettings, setUserSettings } from './services/user-settings'
 import { addTaskHistory, clearTaskHistory, listTaskHistory } from './services/task-history'
 import { cancelBatchTask, runBatchTask } from './services/batch-runner'
 import { registerAiIpc } from './services/ai/register-ipc'
+import { registerWorkflowIpc } from './services/workflow/register-ipc'
 import { cancelAiJob } from './services/ai/ai-job-runner'
 import { detectGpuCapabilities } from './services/gpu'
 import { probeImage } from './services/image-probe'
@@ -1607,6 +1608,7 @@ function registerIpc(): void {
   })
 
   registerAiIpc()
+  registerWorkflowIpc()
 
   ipcMain.handle('auth:getSession', () => getSession())
   ipcMain.handle('auth:getConfig', () => getConfig())

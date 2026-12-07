@@ -66,8 +66,8 @@
 }
 
 .shell__tab {
-  min-width: 72px;
-  padding: 8px 16px;
+  min-width: 64px;
+  padding: 8px 12px;
   border-radius: var(--radius-sm);
   text-align: center;
   color: var(--color-sidebar-muted);

@@ -1,6 +1,6 @@
 # 万媒
 
-本地多媒体处理 + AI 创作 PC 客户端（Electron + React + FFmpeg / Sharp）。支持视频、图片、独立音频批量工具，以及 AI 脚本 / 图音视频生成与去水印。API Key 可自备；**v0.3.0** 起提供自建后端账号代理、预付积分计费与管理后台。
+本地多媒体处理 + AI 创作 PC 客户端（Electron + React + FFmpeg / Sharp）。支持视频、图片、独立音频批量工具，以及 AI 脚本 / 图音视频生成与去水印。**v0.4.0** 起提供节点画布工作流（文案 → 文生图 → 图生视频 → 校验 → 拼接）。API Key 可自备；**v0.3.0** 起提供自建后端账号代理、预付积分计费与管理后台。
 
 ## 功能一览
 
@@ -50,9 +50,15 @@
 - 视频生成（可灵 / 通义万相视频 / 火山方舟 Seedance）
 - 去水印（本地 FFmpeg delogo，框选区域）
 
+### 工作流（v0.4.0）
+
+- 节点画布（React Flow）：选题 / 脚本 / 分镜拆分 / 文生图 / 图生视频 / TTS / 规则校验+人工闸门 / 拼接 / 导出
+- 本地保存图与运行快照；主进程 DAG 调度，复用现有 AI 与 FFmpeg
+- 模板「短视频一条龙」一键开跑
+
 在 **设置 → AI 凭证** 填写各厂商 API Key（本机加密存储）。火山方舟使用[方舟控制台](https://console.volcengine.com/ark)的 API Key，并开通对应模型。也可配置 `apiBaseUrl` 登录后走账号代理（`preferAccount`）。
 
-手动验收清单见 [docs/qa-v0.2.0.md](docs/qa-v0.2.0.md)。
+手动验收： [docs/qa-v0.2.0.md](docs/qa-v0.2.0.md) · [docs/qa-v0.3.0.md](docs/qa-v0.3.0.md) · [docs/qa-v0.4.0.md](docs/qa-v0.4.0.md)。
 
 ## 下载安装包
 

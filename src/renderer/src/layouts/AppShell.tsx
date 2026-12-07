@@ -11,7 +11,8 @@ import {
   moduleDefaults,
   type ToolItem,
   type ToolModule,
-  videoTools
+  videoTools,
+  workflowTools
 } from '../nav/tools'
 import './AppShell.css'
 
@@ -20,14 +21,16 @@ const moduleTabs: Array<{ id: 'overview' | ToolModule; label: string; to: string
   { id: 'video', label: '视频', to: moduleDefaults.video },
   { id: 'image', label: '图片', to: moduleDefaults.image },
   { id: 'audio', label: '音频', to: moduleDefaults.audio },
-  { id: 'copy', label: '文案', to: moduleDefaults.copy }
+  { id: 'copy', label: '文案', to: moduleDefaults.copy },
+  { id: 'workflow', label: '工作流', to: moduleDefaults.workflow }
 ]
 
 const sidebarByModule: Record<ToolModule, ToolItem[]> = {
   video: videoTools,
   image: imageTools,
   audio: audioTools,
-  copy: copyTools
+  copy: copyTools,
+  workflow: workflowTools
 }
 
 export function AppShell(): React.JSX.Element {

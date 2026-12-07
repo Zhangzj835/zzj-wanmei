@@ -52,6 +52,17 @@ import type {
   VideoWatermarkKind,
   WatermarkPosition
 } from '../shared/types'
+import type {
+  WfGraph,
+  WfGraphSummary,
+  WfHumanDecision,
+  WfNodeType,
+  WfRun,
+  WfRunSummary,
+  WfStartRunRequest,
+  WfTemplateInfo,
+  WfValidateResult
+} from '../shared/workflow-types'
 
 export interface WanmeiAPI {
   openVideosDialog: () => Promise<string[]>
@@ -421,6 +432,21 @@ export interface WanmeiAPI {
   aiDefaultDewatermarkPath: (inputPath: string, outputDir?: string) => Promise<string>
   aiRemoveWatermark: (req: AiDewatermarkRequest) => Promise<AiDewatermarkResult>
   onAiJobProgress: (callback: (job: AiJob) => void) => () => void
+  workflowList: () => Promise<WfGraphSummary[]>
+  workflowGet: (id: string) => Promise<WfGraph | null>
+  workflowSave: (graph: WfGraph) => Promise<WfGraph>
+  workflowDelete: (id: string) => Promise<boolean>
+  workflowListTemplates: () => Promise<WfTemplateInfo[]>
+  workflowCreateFromTemplate: (templateId: string) => Promise<WfGraph>
+  workflowCreateBlank: (name?: string) => Promise<WfGraph>
+  workflowDefaultNodeData: (type: WfNodeType) => Promise<Record<string, unknown>>
+  workflowValidateGraph: (graph: WfGraph) => Promise<WfValidateResult>
+  workflowRun: (req: WfStartRunRequest) => Promise<WfRun>
+  workflowCancel: (runId: string) => Promise<boolean>
+  workflowGetRun: (runId: string) => Promise<WfRun | null>
+  workflowListRuns: (limit?: number) => Promise<WfRunSummary[]>
+  workflowHumanDecision: (runId: string, decision: WfHumanDecision) => Promise<boolean>
+  onWorkflowRunProgress: (callback: (run: WfRun) => void) => () => void
 }
 
 const api: WanmeiAPI = {
@@ -594,6 +620,29 @@ const api: WanmeiAPI = {
     }
     ipcRenderer.on('ai:jobProgress', listener)
     return () => ipcRenderer.removeListener('ai:jobProgress', listener)
+  },
+  workflowList: () => ipcRenderer.invoke('workflow:list'),
+  workflowGet: (id) => ipcRenderer.invoke('workflow:get', id),
+  workflowSave: (graph) => ipcRenderer.invoke('workflow:save', graph),
+  workflowDelete: (id) => ipcRenderer.invoke('workflow:delete', id),
+  workflowListTemplates: () => ipcRenderer.invoke('workflow:listTemplates'),
+  workflowCreateFromTemplate: (templateId) =>
+    ipcRenderer.invoke('workflow:createFromTemplate', templateId),
+  workflowCreateBlank: (name) => ipcRenderer.invoke('workflow:createBlank', name),
+  workflowDefaultNodeData: (type) => ipcRenderer.invoke('workflow:defaultNodeData', type),
+  workflowValidateGraph: (graph) => ipcRenderer.invoke('workflow:validateGraph', graph),
+  workflowRun: (req) => ipcRenderer.invoke('workflow:run', req),
+  workflowCancel: (runId) => ipcRenderer.invoke('workflow:cancel', runId),
+  workflowGetRun: (runId) => ipcRenderer.invoke('workflow:getRun', runId),
+  workflowListRuns: (limit) => ipcRenderer.invoke('workflow:listRuns', limit),
+  workflowHumanDecision: (runId, decision) =>
+    ipcRenderer.invoke('workflow:humanDecision', runId, decision),
+  onWorkflowRunProgress: (callback) => {
+    const listener = (_event: IpcRendererEvent, run: WfRun): void => {
+      callback(run)
+    }
+    ipcRenderer.on('workflow:runProgress', listener)
+    return () => ipcRenderer.removeListener('workflow:runProgress', listener)
   }
 }
 
