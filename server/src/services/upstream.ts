@@ -14,7 +14,7 @@ const BASE: Record<UpstreamProvider, string> = {
   deepseek: 'https://api.deepseek.com/v1',
   dashscope: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
   siliconflow: 'https://api.siliconflow.cn/v1',
-  kling: 'https://api.klingai.com/v1',
+  kling: 'https://api-beijing.klingai.com',
   volcengine: 'https://ark.cn-beijing.volces.com/api/v3'
 }
 
@@ -41,7 +41,7 @@ export function resolveUpstreamKey(provider: string): { baseUrl: string; apiKey:
       apiKey = env.volcengineApiKey
       break
     case 'kling':
-      apiKey = env.klingAccessKey
+      apiKey = env.klingApiKey
       break
   }
   if (!apiKey) {

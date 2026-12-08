@@ -131,6 +131,14 @@ export function SettingsPage(): React.JSX.Element {
   async function ping(id: AiProviderId): Promise<void> {
     setPingingId(id)
     try {
+      // 输入框有新 Key 时先保存再测，避免仍测旧凭证
+      const draft = keyDrafts[id]?.trim()
+      if (draft) {
+        await window.wanmeiAPI.aiSetApiKey(id, draft)
+        setKeyDrafts((prev) => ({ ...prev, [id]: '' }))
+        const p = await window.wanmeiAPI.aiListProviders()
+        setProviders(p)
+      }
       const r = await window.wanmeiAPI.aiPing(id)
       const label = providerLabel(id)
       const latency = r.latencyMs != null ? `（${r.latencyMs}ms）` : ''

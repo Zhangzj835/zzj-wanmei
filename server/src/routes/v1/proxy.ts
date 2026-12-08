@@ -293,16 +293,31 @@ proxyRoutes.post('/videos/generations', async (c) => {
           (up.json as { task_id?: string })?.task_id
         if (tid) upstreamJobId = tid
       } else if (model.upstreamProvider === 'kling') {
-        const path = body.imageBase64 ? '/videos/image2video' : '/videos/text2video'
+        const slug = String(model.upstreamModel || 'kling-2.6')
+        const path = body.imageBase64 ? `/image-to-video/${slug}` : `/text-to-video/${slug}`
         const up = await upstreamFetch(model.upstreamProvider, path, {
           method: 'POST',
-          body: {
-            model_name: model.upstreamModel,
-            prompt: body.prompt,
-            duration: String(seconds)
-          }
+          body: body.imageBase64
+            ? {
+                contents: [
+                  { type: 'prompt', text: body.prompt },
+                  {
+                    type: 'first_frame',
+                    url: body.imageBase64.startsWith('data:')
+                      ? body.imageBase64
+                      : `data:image/png;base64,${body.imageBase64}`
+                  }
+                ],
+                settings: { duration: seconds, resolution: '720p' }
+              }
+            : {
+                prompt: body.prompt,
+                settings: { duration: seconds, resolution: '720p', aspect_ratio: '16:9' }
+              }
         })
-        const tid = (up.json as { data?: { task_id?: string } })?.data?.task_id
+        const tid =
+          (up.json as { data?: { id?: string; task_id?: string } })?.data?.id ||
+          (up.json as { data?: { task_id?: string } })?.data?.task_id
         if (tid) upstreamJobId = tid
       } else {
         // 本地模拟：稍后 poll 时标记成功并给占位 URL

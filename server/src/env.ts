@@ -23,7 +23,7 @@ export const env = {
   deepseekApiKey: process.env.DEEPSEEK_API_KEY || '',
   dashscopeApiKey: process.env.DASHSCOPE_API_KEY || '',
   siliconflowApiKey: process.env.SILICONFLOW_API_KEY || '',
-  klingAccessKey: process.env.KLING_ACCESS_KEY || '',
-  klingSecretKey: process.env.KLING_SECRET_KEY || '',
+  /** 可灵新标准 API Key（Bearer）；兼容旧变量名 KLING_ACCESS_KEY */
+  klingApiKey: process.env.KLING_API_KEY || process.env.KLING_ACCESS_KEY || '',
   volcengineApiKey: process.env.VOLCENGINE_API_KEY || ''
 }

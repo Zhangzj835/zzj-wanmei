@@ -8,6 +8,7 @@ import {
   getProviderApiKey,
   getProviderKeyHint,
   hasProviderApiKey,
+  normalizeApiKeyInput,
   resetCredentialStoreForTests,
   setCredentialStorePaths,
   setProviderApiKey,
@@ -43,5 +44,13 @@ describe('credential-store', () => {
     clearProviderApiKey('deepseek')
     expect(hasProviderApiKey('deepseek')).toBe(false)
     expect(getProviderApiKey('deepseek')).toBeNull()
+  })
+
+  it('normalizes Bearer prefix, quotes and whitespace', () => {
+    expect(normalizeApiKeyInput('  Bearer api-abc  ')).toBe('api-abc')
+    expect(normalizeApiKeyInput('"api-xyz"')).toBe('api-xyz')
+    expect(normalizeApiKeyInput('api-\nxyz')).toBe('api-xyz')
+    setProviderApiKey('kling', 'Bearer api-kling-key')
+    expect(getProviderApiKey('kling')).toBe('api-kling-key')
   })
 })

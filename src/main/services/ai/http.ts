@@ -141,5 +141,7 @@ export function authHeaders(apiKey: string, accessToken?: string | null): Record
   if (accessToken) {
     return { Authorization: `Bearer ${accessToken}` }
   }
-  return { Authorization: `Bearer ${apiKey}` }
+  // 与可灵等官方文档一致：Authorization = "Bearer XXX"（Bearer 与 Key 之间一个空格）
+  const key = apiKey.replace(/^Bearer\s+/i, '').trim()
+  return { Authorization: `Bearer ${key}` }
 }
