@@ -1,245 +1,263 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { AiModelSelect } from '../components/AiModelSelect'
-import { MarkdownPreview } from '../components/MarkdownPreview'
-import { PageHeader } from '../components/PageHeader'
 import { ProgressBar } from '../components/ProgressBar'
-import type { AiScriptTemplate, TaskHistoryEntry } from '../../../shared/types'
+import type { AiScriptTemplate } from '../../../shared/types'
+import { AiComposerBox } from './ai/AiComposerBox'
+import { AiConversationLayout } from './ai/AiConversationLayout'
+import { AiConversationMessages } from './ai/AiConversationMessages'
 import { AiHistoryPanel } from './ai/AiHistoryPanel'
 import { AiKeyGate } from './ai/AiKeyGate'
-import { historyOutputText, modelIdFromInput } from './ai/aiHistoryUtils'
+import { useAiConversations } from './ai/useAiConversations'
 import { useAiModels } from './ai/useAiModels'
 import '../styles/components.css'
+
+const TEMPLATE_LABEL: Record<AiScriptTemplate, string> = {
+  outline: '大纲',
+  shotlist: '分镜表',
+  voiceover: '口播稿',
+  full: '全案'
+}
 
 export function AiScriptPage(): React.JSX.Element {
   const navigate = useNavigate()
   const { availableModels, selectedModelId, setSelectedModelId, providerId, model, hasAnyKey } =
     useAiModels('chat')
-  const [topic, setTopic] = useState('')
+  const {
+    summaries,
+    activeId,
+    conversation,
+    setActiveId,
+    reloadList,
+    reloadActive,
+    createNew,
+    rename,
+    remove
+  } = useAiConversations('script')
+
   const [template, setTemplate] = useState<AiScriptTemplate>('full')
   const [durationSec, setDurationSec] = useState(60)
   const [style, setStyle] = useState('')
-  const [extra, setExtra] = useState('')
-  const [markdown, setMarkdown] = useState('')
-  const [outputPath, setOutputPath] = useState<string | null>(null)
+  const [input, setInput] = useState('')
+  const [paramsOpen, setParamsOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [percent, setPercent] = useState(0)
-  const [message, setMessage] = useState<{ type: 'ok' | 'err'; text: string } | null>(null)
+  const [statusMsg, setStatusMsg] = useState('')
   const [jobId, setJobId] = useState<string | null>(null)
   const [historyKey, setHistoryKey] = useState(0)
+  const [message, setMessage] = useState<{ type: 'ok' | 'err'; text: string } | null>(null)
 
-  useEffect(() => {
-    return window.wanmeiAPI.onTaskProgress((p) => {
-      if (jobId && p.taskId !== jobId) return
-      setPercent(p.percent)
-    })
-  }, [jobId])
+  const ensureConversation = useCallback(async () => {
+    if (activeId && conversation) return conversation
+    return createNew()
+  }, [activeId, conversation, createNew])
 
-  function restore(entry: TaskHistoryEntry): void {
-    const input = entry.input
-    if (!input) return
-    if (typeof input.topic === 'string') setTopic(input.topic)
-    if (
-      input.template === 'outline' ||
-      input.template === 'shotlist' ||
-      input.template === 'voiceover' ||
-      input.template === 'full'
-    ) {
-      setTemplate(input.template)
-    }
-    if (typeof input.durationSec === 'number') setDurationSec(input.durationSec)
-    if (typeof input.style === 'string') setStyle(input.style)
-    if (typeof input.extra === 'string') setExtra(input.extra)
-    const modelId = modelIdFromInput(input)
-    if (modelId && availableModels.some((m) => m.id === modelId)) {
-      setSelectedModelId(modelId)
-    }
-    const text = historyOutputText(entry.output)
-    if (text) setMarkdown(text)
-    if (typeof entry.output?.outputPath === 'string') setOutputPath(entry.output.outputPath)
-    else if (entry.revealPath) setOutputPath(entry.revealPath)
-    setMessage({ type: 'ok', text: '已从历史填入参数与结果' })
-  }
-
-  async function run(): Promise<void> {
-    if (!providerId || !model || !topic.trim()) {
-      setMessage({ type: 'err', text: '请填写选题并选择模型' })
+  async function send(): Promise<void> {
+    if (!providerId || !model || !input.trim()) {
+      setMessage({ type: 'err', text: '请填写内容并选择模型' })
       return
     }
-    setBusy(true)
     setMessage(null)
+    setBusy(true)
     setPercent(0)
-    setMarkdown('')
-    setOutputPath(null)
+    setStatusMsg('开始处理')
+    const unsub = window.wanmeiAPI.onAiJobProgress((job) => {
+      if (job.tool !== '/ai/script') return
+      setJobId(job.id)
+      setPercent(job.percent)
+      setStatusMsg(job.message || job.error || '')
+    })
     try {
-      void window.wanmeiAPI.setUserSettings({
-        aiDefaultModels: { chat: selectedModelId }
-      })
-      const result = await window.wanmeiAPI.aiGenerateScript({
+      void window.wanmeiAPI.setUserSettings({ aiDefaultModels: { chat: selectedModelId } })
+      const conv = await ensureConversation()
+      await window.wanmeiAPI.aiSendConversationTurn({
+        conversationId: conv.id,
+        module: 'script',
         providerId,
         model,
-        topic: topic.trim(),
-        template,
-        durationSec,
-        style: style.trim() || undefined,
-        extra: extra.trim() || undefined
+        content: input.trim(),
+        params: {
+          template,
+          durationSec,
+          style: style.trim() || undefined
+        }
       })
-      setMarkdown(result.markdown)
-      setOutputPath(result.outputPath || null)
-      setMessage({ type: 'ok', text: '脚本已生成' })
-      setPercent(100)
+      setInput('')
+      setParamsOpen(false)
+      await reloadActive()
+      await reloadList()
       setHistoryKey((k) => k + 1)
+      setMessage({ type: 'ok', text: '已生成' })
     } catch (err) {
       setMessage({ type: 'err', text: err instanceof Error ? err.message : String(err) })
+      await reloadActive()
+      await reloadList()
       setHistoryKey((k) => k + 1)
     } finally {
+      unsub()
       setBusy(false)
       setJobId(null)
+      setPercent(0)
+      setStatusMsg('')
     }
   }
 
-  async function copyText(): Promise<void> {
-    if (!markdown) return
-    await navigator.clipboard.writeText(markdown)
-    setMessage({ type: 'ok', text: '已复制到剪贴板' })
+  function askRename(id: string): void {
+    const current = summaries.find((s) => s.id === id)?.title || ''
+    const next = window.prompt('会话名称', current)
+    if (next == null || !next.trim()) return
+    void rename(id, next.trim())
   }
 
-  function sendToDub(): void {
-    const text = markdown || topic
-    void navigate('/ai/audio', { state: { text } })
+  function askDelete(id: string): void {
+    if (!window.confirm('确定删除该会话？消息将一并删除。')) return
+    void remove(id)
   }
+
+  const messages = conversation?.messages || []
+  const paramsSummary = `${TEMPLATE_LABEL[template]} · ${durationSec}s${style.trim() ? ` · ${style.trim()}` : ''}`
 
   return (
-    <div>
-      <PageHeader
-        title="视频脚本"
-        description="按选题生成大纲、分镜或口播稿。需在设置中配置 Chat 类 API Key。"
-      />
-      <AiKeyGate hasAnyKey={hasAnyKey} />
-
-      <section className="panel">
-        <div className="field">
-          <label htmlFor="ai-script-model">模型</label>
-          <AiModelSelect
-            id="ai-script-model"
-            value={selectedModelId}
-            options={availableModels}
-            disabled={busy}
-            onChange={setSelectedModelId}
-          />
-        </div>
-        <div className="field">
-          <label htmlFor="ai-script-topic">选题</label>
-          <input
-            id="ai-script-topic"
-            value={topic}
-            onChange={(e) => setTopic(e.target.value)}
-            placeholder="例如：办公室久坐拉伸 60 秒教程"
-            disabled={busy}
-          />
-        </div>
-        <div className="field__row">
-          <div className="field">
-            <label htmlFor="ai-script-tpl">模板</label>
-            <select
-              id="ai-script-tpl"
-              value={template}
-              onChange={(e) => setTemplate(e.target.value as AiScriptTemplate)}
+    <AiConversationLayout
+      title="视频脚本"
+      description="会话式编写大纲、分镜或口播稿；同一会话内多轮修改会保留上下文。需配置 Chat API Key。"
+      summaries={summaries}
+      activeId={activeId}
+      onSelect={setActiveId}
+      onCreate={() => void createNew()}
+      onRename={askRename}
+      onDelete={askDelete}
+      banner={<AiKeyGate hasAnyKey={hasAnyKey} />}
+      composer={
+        <AiComposerBox
+          value={input}
+          onChange={setInput}
+          placeholder={
+            messages.length
+              ? '继续补充或修改，例如：改成更口语、加一句结尾 CTA…'
+              : '输入选题，例如：办公室久坐拉伸 60 秒教程'
+          }
+          disabled={busy || !hasAnyKey}
+          onSubmit={() => void send()}
+          moduleLabel="脚本生成"
+          modelChip={
+            <AiModelSelect
+              id="ai-script-model"
+              value={selectedModelId}
+              options={availableModels}
               disabled={busy}
-            >
-              <option value="outline">大纲</option>
-              <option value="shotlist">分镜表</option>
-              <option value="voiceover">口播稿</option>
-              <option value="full">全案</option>
-            </select>
-          </div>
-          <div className="field">
-            <label htmlFor="ai-script-dur">目标时长（秒）</label>
-            <input
-              id="ai-script-dur"
-              type="number"
-              min={15}
-              max={600}
-              value={durationSec}
-              onChange={(e) => setDurationSec(Number(e.target.value) || 60)}
-              disabled={busy}
+              onChange={setSelectedModelId}
             />
-          </div>
-        </div>
-        <div className="field">
-          <label htmlFor="ai-script-style">风格（可选）</label>
-          <input
-            id="ai-script-style"
-            value={style}
-            onChange={(e) => setStyle(e.target.value)}
-            placeholder="轻松口语 / 专业科普…"
-            disabled={busy}
-          />
-        </div>
-        <div className="field">
-          <label htmlFor="ai-script-extra">补充要求</label>
-          <textarea
-            id="ai-script-extra"
-            rows={3}
-            value={extra}
-            onChange={(e) => setExtra(e.target.value)}
-            disabled={busy}
-          />
-        </div>
-        <div className="field__row">
-          <button
-            type="button"
-            className="btn btn--primary"
-            disabled={busy || !hasAnyKey}
-            onClick={() => void run()}
-          >
-            {busy ? '生成中…' : '生成脚本'}
-          </button>
-          {busy ? (
-            <button
-              type="button"
-              className="btn btn--ghost"
-              onClick={() => jobId && void window.wanmeiAPI.aiCancelJob(jobId)}
-            >
-              取消
-            </button>
-          ) : null}
-        </div>
-        {busy ? <ProgressBar value={percent} label="生成中…" /> : null}
-        {message ? (
-          <div className={`status status--${message.type === 'ok' ? 'ok' : 'err'}`}>{message.text}</div>
-        ) : null}
-      </section>
-
-      {markdown ? (
-        <section className="panel">
-          <div className="field__row" style={{ justifyContent: 'space-between' }}>
-            <h2 className="panel__title" style={{ margin: 0 }}>
-              结果
-            </h2>
-            <div className="field__row">
-              <button type="button" className="btn btn--secondary" onClick={() => void copyText()}>
-                复制
-              </button>
-              <button type="button" className="btn btn--secondary" onClick={sendToDub}>
-                送配音
-              </button>
-              {outputPath ? (
+          }
+          paramsSummary={paramsSummary}
+          paramsOpen={paramsOpen}
+          onParamsOpenChange={setParamsOpen}
+          paramsPanel={
+            <>
+              <div className="field__row">
+                <div className="field">
+                  <label htmlFor="ai-script-tpl">模板</label>
+                  <select
+                    id="ai-script-tpl"
+                    value={template}
+                    onChange={(e) => setTemplate(e.target.value as AiScriptTemplate)}
+                    disabled={busy}
+                  >
+                    <option value="outline">大纲</option>
+                    <option value="shotlist">分镜表</option>
+                    <option value="voiceover">口播稿</option>
+                    <option value="full">全案</option>
+                  </select>
+                </div>
+                <div className="field">
+                  <label htmlFor="ai-script-dur">目标时长（秒）</label>
+                  <input
+                    id="ai-script-dur"
+                    type="number"
+                    min={15}
+                    max={600}
+                    value={durationSec}
+                    onChange={(e) => setDurationSec(Number(e.target.value) || 60)}
+                    disabled={busy}
+                  />
+                </div>
+              </div>
+              <div className="field">
+                <label htmlFor="ai-script-style">风格（可选）</label>
+                <input
+                  id="ai-script-style"
+                  value={style}
+                  onChange={(e) => setStyle(e.target.value)}
+                  placeholder="轻松口语 / 专业科普…"
+                  disabled={busy}
+                />
+              </div>
+            </>
+          }
+          trailingActions={
+            <>
+              {busy && jobId ? (
                 <button
                   type="button"
                   className="btn btn--ghost"
-                  onClick={() => void window.wanmeiAPI.showItemInFolder(outputPath)}
+                  onClick={() => void window.wanmeiAPI.aiCancelJob(jobId)}
                 >
-                  打开位置
+                  取消
                 </button>
               ) : null}
+              <button
+                type="button"
+                className="btn btn--secondary"
+                disabled={!messages.length}
+                onClick={() => {
+                  const last = [...messages].reverse().find((m) => m.generation?.markdown)
+                  const t = last?.generation?.markdown || ''
+                  if (t) void navigate('/ai/audio', { state: { text: t } })
+                }}
+              >
+                送配音
+              </button>
+            </>
+          }
+          footerHint="Ctrl/⌘ + Enter 发送"
+          status={
+            <>
+              {busy ? <ProgressBar value={percent} label={statusMsg || '生成中…'} /> : null}
+              {message ? (
+                <div className={`status status--${message.type === 'ok' ? 'ok' : 'err'}`}>
+                  {message.text}
+                </div>
+              ) : null}
+            </>
+          }
+        />
+      }
+      historyPanel={<AiHistoryPanel tool="/ai/script" refreshKey={historyKey} />}
+    >
+      <AiConversationMessages
+        messages={messages}
+        busy={busy}
+        statusMsg={statusMsg}
+        percent={percent}
+        onOpenPath={(p) => void window.wanmeiAPI.showItemInFolder(p)}
+        footerActions={(m) =>
+          m.generation?.markdown ? (
+            <div className="ai-conv-media__actions">
+              <button
+                type="button"
+                className="btn btn--secondary"
+                onClick={() =>
+                  void navigator.clipboard.writeText(m.generation!.markdown!).then(() => {
+                    setMessage({ type: 'ok', text: '已复制' })
+                  })
+                }
+              >
+                复制文案
+              </button>
             </div>
-          </div>
-          <MarkdownPreview source={markdown} className="md-preview--result" />
-        </section>
-      ) : null}
-
-      <AiHistoryPanel tool="/ai/script" refreshKey={historyKey} onRestore={restore} />
-    </div>
+          ) : null
+        }
+      />
+    </AiConversationLayout>
   )
 }

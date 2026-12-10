@@ -2,12 +2,15 @@
 
 本地多媒体处理 + AI 创作 PC 客户端（Electron + React + FFmpeg / Sharp）。
 
-支持视频、图片、独立音频批量工具，以及 AI 脚本 / 图音视频生成与去水印。当前版本 **v0.4.0**。
+支持视频、图片、独立音频批量工具，以及 AI 脚本 / 图音视频生成与去水印。当前版本 **v0.4.1**。
+
+开发时 `npm run dev` 会启动 Electron，同时可在浏览器打开 [http://localhost:5175/](http://localhost:5175/) 预览界面（会话列表可用；文件处理与 AI 调用仍需 Electron）。
 
 | 版本 | 能力 |
 |------|------|
 | v0.2.0 | AI 脚本 / 图音视频生成、去水印 |
 | v0.3.0 | 自建后端账号代理、预付积分计费、管理后台 |
+| v0.4.1 | AI 脚本 / 图片 / 视频 / 配音改为会话模式（多轮记忆；配置在输入框下方） |
 | v0.4.0 | 节点画布工作流（文案 → 文生图 → 图生视频 → 校验 → 拼接） |
 
 API Key 可自备（[各厂商申请与截图说明](docs/api-keys.md)）；也可登录账号走服务端代理。
@@ -161,5 +164,5 @@ npm run dev:admin     # http://127.0.0.1:5174
 ## 文档与设计
 
 - API Key 获取（含截图）：[docs/api-keys.md](docs/api-keys.md)
-- 手动验收：[docs/qa-v0.2.0.md](docs/qa-v0.2.0.md) · [docs/qa-v0.3.0.md](docs/qa-v0.3.0.md) · [docs/qa-v0.4.0.md](docs/qa-v0.4.0.md)
+- 手动验收：[docs/qa-v0.2.0.md](docs/qa-v0.2.0.md) · [docs/qa-v0.3.0.md](docs/qa-v0.3.0.md) · [docs/qa-v0.4.0.md](docs/qa-v0.4.0.md) · [docs/qa-v0.4.1.md](docs/qa-v0.4.1.md)
 - 界面规范基于 `ui-ux-pro-max` skill，主题为 Soft UI + 石板色 / 青绿；设计记录见 [`design-system/wanmei/MASTER.md`](design-system/wanmei/MASTER.md)

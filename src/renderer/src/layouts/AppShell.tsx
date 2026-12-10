@@ -2,6 +2,7 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useEffect, useMemo, useState } from 'react'
 import type { AuthSession } from '../../../shared/types'
 import wanmeiLogo from '../assets/wanmei-logo.svg'
+import { isBrowserPreview } from '../browser/wanmeiApiBrowserMock'
 import {
   audioTools,
   copyTools,
@@ -49,11 +50,18 @@ export function AppShell(): React.JSX.Element {
   const showSidebar = sidebarItems.length > 0
 
   useEffect(() => {
-    void window.wanmeiAPI.getSession().then(setSession)
+    if (!window.wanmeiAPI?.getSession) return
+    void window.wanmeiAPI.getSession().then(setSession).catch(() => undefined)
   }, [])
 
   return (
     <div className={`shell${showSidebar ? '' : ' shell--overview'}`}>
+      {isBrowserPreview() ? (
+        <div className="shell__browser-banner" role="status">
+          浏览器预览模式：可浏览界面与会话列表；文件处理与 AI 生成请使用 Electron 窗口（npm run
+          dev）。
+        </div>
+      ) : null}
       <header className="shell__top">
         <Link to="/" className="shell__brand" aria-label="万媒总览">
           <img className="shell__logo" src={wanmeiLogo} alt="" width={40} height={40} />

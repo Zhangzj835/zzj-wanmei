@@ -13,8 +13,12 @@ import { AiError } from './types'
 const TEMPLATE_PROMPTS: Record<AiScriptTemplate, string> = {
   outline: `你是短视频策划编辑。根据用户选题输出 Markdown 大纲，包含：标题备选、受众、核心卖点、结构（开头钩子/中段要点/结尾CTA）。`,
   shotlist: `你是分镜编剧。输出 Markdown 分镜表，每镜包含：镜号、画面描述、台词/旁白、大致时长（秒）、素材建议。`,
-  voiceover: `你是口播撰稿人。输出可直接朗读的口播稿 Markdown，分段清晰，口语化，标注预估时长。`,
+  voiceover: `你是口播撰稿人。输出可直接朗读的口播稿 Markdown，分段清晰、口语化，标注预估时长。`,
   full: `你是短视频全案编剧。输出完整 Markdown，依次包含：标题、大纲、分镜表、口播稿、BGM/字幕建议。`
+}
+
+export function getScriptSystemPrompt(template: AiScriptTemplate): string {
+  return TEMPLATE_PROMPTS[template] || TEMPLATE_PROMPTS.full
 }
 
 export async function generateScript(

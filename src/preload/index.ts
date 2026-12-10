@@ -3,6 +3,12 @@ import type {
   AiAudioGenerateRequest,
   AiAudioGenerateResult,
   AiCapability,
+  AiConversation,
+  AiConversationCreateRequest,
+  AiConversationModule,
+  AiConversationSummary,
+  AiConversationTurnRequest,
+  AiConversationTurnResult,
   AiDewatermarkRequest,
   AiDewatermarkResult,
   AiImageGenerateRequest,
@@ -429,6 +435,12 @@ export interface WanmeiAPI {
   aiGenerateImages: (req: AiImageGenerateRequest) => Promise<AiImageGenerateResult>
   aiGenerateAudio: (req: AiAudioGenerateRequest) => Promise<AiAudioGenerateResult>
   aiGenerateVideo: (req: AiVideoGenerateRequest) => Promise<AiVideoGenerateResult>
+  aiListConversations: (module?: AiConversationModule) => Promise<AiConversationSummary[]>
+  aiGetConversation: (id: string) => Promise<AiConversation | null>
+  aiCreateConversation: (req: AiConversationCreateRequest) => Promise<AiConversation>
+  aiRenameConversation: (id: string, title: string) => Promise<AiConversation | null>
+  aiDeleteConversation: (id: string) => Promise<boolean>
+  aiSendConversationTurn: (req: AiConversationTurnRequest) => Promise<AiConversationTurnResult>
   aiDefaultDewatermarkPath: (inputPath: string, outputDir?: string) => Promise<string>
   aiRemoveWatermark: (req: AiDewatermarkRequest) => Promise<AiDewatermarkResult>
   onAiJobProgress: (callback: (job: AiJob) => void) => () => void
@@ -611,6 +623,12 @@ const api: WanmeiAPI = {
   aiGenerateImages: (req) => ipcRenderer.invoke('ai:generateImages', req),
   aiGenerateAudio: (req) => ipcRenderer.invoke('ai:generateAudio', req),
   aiGenerateVideo: (req) => ipcRenderer.invoke('ai:generateVideo', req),
+  aiListConversations: (module) => ipcRenderer.invoke('ai:listConversations', module),
+  aiGetConversation: (id) => ipcRenderer.invoke('ai:getConversation', id),
+  aiCreateConversation: (req) => ipcRenderer.invoke('ai:createConversation', req),
+  aiRenameConversation: (id, title) => ipcRenderer.invoke('ai:renameConversation', id, title),
+  aiDeleteConversation: (id) => ipcRenderer.invoke('ai:deleteConversation', id),
+  aiSendConversationTurn: (req) => ipcRenderer.invoke('ai:sendConversationTurn', req),
   aiDefaultDewatermarkPath: (inputPath, outputDir) =>
     ipcRenderer.invoke('ai:defaultDewatermarkPath', inputPath, outputDir),
   aiRemoveWatermark: (req) => ipcRenderer.invoke('ai:removeWatermark', req),

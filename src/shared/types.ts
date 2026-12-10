@@ -477,6 +477,90 @@ export interface AiChatResult {
   providerId: AiProviderId
 }
 
+/** 文案 / 图片 / 视频 / 配音会话模块（互不混聊） */
+export type AiConversationModule = 'script' | 'image' | 'video' | 'audio'
+
+export interface AiConversationAttachment {
+  kind: 'image' | 'video' | 'audio' | 'file'
+  path: string
+}
+
+/** 本轮实际提交给生成 API 的快照 */
+export interface AiConversationGeneration {
+  prompt?: string
+  params?: Record<string, unknown>
+  markdown?: string
+  outputPaths?: string[]
+  outputPath?: string
+  /** 图/视频：改写前的用户原话 */
+  rewrittenFrom?: string
+}
+
+export interface AiConversationMessage {
+  id: string
+  role: 'user' | 'assistant' | 'system'
+  content: string
+  createdAt: number
+  attachments?: AiConversationAttachment[]
+  generation?: AiConversationGeneration
+  jobId?: string
+  error?: string
+}
+
+export interface AiConversation {
+  id: string
+  module: AiConversationModule
+  title: string
+  createdAt: number
+  updatedAt: number
+  providerId?: AiProviderId
+  model?: string
+  /** 会话级默认参数（模板、尺寸等） */
+  settings?: Record<string, unknown>
+  messages: AiConversationMessage[]
+}
+
+export interface AiConversationSummary {
+  id: string
+  module: AiConversationModule
+  title: string
+  createdAt: number
+  updatedAt: number
+  messageCount: number
+  preview?: string
+}
+
+export interface AiConversationCreateRequest {
+  module: AiConversationModule
+  title?: string
+  providerId?: AiProviderId
+  model?: string
+  settings?: Record<string, unknown>
+}
+
+export interface AiConversationTurnRequest {
+  conversationId: string
+  module: AiConversationModule
+  providerId: AiProviderId
+  model: string
+  /** 用户本轮自然语言 */
+  content: string
+  attachments?: AiConversationAttachment[]
+  /** 模块参数：script 模板/时长；image/video 尺寸比例等 */
+  params?: Record<string, unknown>
+  /** 图/视频改写用的 Chat 模型；缺省用同厂商默认 chat 或本请求旁路 */
+  rewriteProviderId?: AiProviderId
+  rewriteModel?: string
+}
+
+export interface AiConversationTurnResult {
+  conversationId: string
+  conversation: AiConversation
+  userMessage: AiConversationMessage
+  assistantMessage: AiConversationMessage
+  jobId?: string
+}
+
 export type AiScriptTemplate = 'outline' | 'shotlist' | 'voiceover' | 'full'
 
 export interface AiScriptGenerateRequest {

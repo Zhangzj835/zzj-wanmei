@@ -5,6 +5,16 @@
   min-height: 100%;
 }
 
+.shell__browser-banner {
+  flex-shrink: 0;
+  padding: 8px 16px;
+  background: #fef3c7;
+  color: #92400e;
+  font-size: 0.85rem;
+  border-bottom: 1px solid #f59e0b55;
+  text-align: center;
+}
+
 .shell__top {
   display: grid;
   grid-template-columns: minmax(180px, 240px) 1fr auto;
