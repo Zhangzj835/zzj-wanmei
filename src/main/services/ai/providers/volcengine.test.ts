@@ -14,8 +14,12 @@ describe('mapImageSize', () => {
   it('maps common UI sizes to Ark values', () => {
     expect(mapImageSize('1024x1024')).toBe('2K')
     expect(mapImageSize('1024*1024')).toBe('2K')
+    expect(mapImageSize('1k')).toBe('1K')
+    expect(mapImageSize('1.5k')).toBe('1.5K')
     expect(mapImageSize('2k')).toBe('2K')
+    expect(mapImageSize('4k')).toBe('4K')
     expect(mapImageSize('1792x1024')).toBe('1792x1024')
+    expect(mapImageSize('2560x1440')).toBe('2560x1440')
     expect(mapImageSize(undefined)).toBe('2K')
   })
 })

@@ -1,4 +1,5 @@
-import { extname, readFileSync, statSync } from 'fs'
+import { readFileSync, statSync } from 'fs'
+import { extname } from 'path'
 import type { AiVideoGenerateRequest, AiVideoModelParams } from '../../../../shared/types'
 import { clampVideoDurationSec } from '../../../../shared/ai-video-params'
 import { authHeaders, fetchJson } from '../http'
@@ -190,7 +191,7 @@ export const klingProvider: AiProvider = {
   async generateVideo(req: AiVideoGenerateRequest, ctx: AiRequestContext): Promise<AiJobHandle> {
     const catalogId = normalizeKlingCatalogId(req.model)
     const catalog = KLING_VIDEO_MODELS.find((m) => m.id === catalogId)
-    const params = catalog?.params
+    const params = catalog?.params as AiVideoModelParams | undefined
     const slug = toApiSlug(catalogId)
     const useImage =
       req.inputMode === 'first_frame' ||

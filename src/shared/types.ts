@@ -415,13 +415,47 @@ export interface AiVideoModelParams {
   inputModes: AiVideoInputMode[]
 }
 
+/** 文生图尺寸选项（id 为提交给 API 的值） */
+export interface AiImageSizeOption {
+  id: string
+  label: string
+}
+
+/** 图片模型能力声明（驱动文生图 UI + 提交参数） */
+export interface AiImageModelParams {
+  sizes: AiImageSizeOption[]
+  defaultSize: string
+  n: { min: number; max: number; default: number }
+  negativePrompt?: boolean
+  seed?: boolean
+  /** 参考图上限；缺省或不大于 0 表示不支持 */
+  maxReferenceImages?: number
+  /** OpenAI DALL·E quality 等 */
+  qualities?: Array<{ id: string; label: string }>
+  /** DALL·E style / 万相 style 等 */
+  styles?: Array<{ id: string; label: string }>
+  /** 万相垫图模式 */
+  refModes?: Array<{ id: string; label: string }>
+  /** Seedream 5.5 透明背景 */
+  transparentBackground?: boolean
+  /**
+   * 请求体尺寸字段名。SiliconFlow 用 image_size，其余多为 size。
+   * @default 'size'
+   */
+  sizeField?: 'size' | 'image_size'
+}
+
 export interface AiModelOption {
   id: string
   label: string
   providerId: AiProviderId
   capability: AiCapability
-  /** 仅 video：分型号参数声明 */
-  params?: AiVideoModelParams
+  /** video / image：分型号参数声明 */
+  params?: AiVideoModelParams | AiImageModelParams
+  /** 模型简介（选中后展示） */
+  description?: string
+  /** 能力要点（选中后展示） */
+  features?: string[]
 }
 
 export interface AiChatMessage {
@@ -470,7 +504,20 @@ export interface AiImageGenerateRequest {
   size?: string
   n?: number
   seed?: number
+  /** @deprecated 请用 referenceImagePaths；单张兼容 */
   referenceImagePath?: string
+  /** 参考图（Seedream / 万相等，按模型上限） */
+  referenceImagePaths?: string[]
+  /** DALL·E quality / 部分厂商画质档 */
+  quality?: string
+  /** DALL·E style 或万相风格枚举 */
+  style?: string
+  /** 万相垫图：repaint | refonly */
+  refMode?: string
+  /** 万相垫图强度 0–1 */
+  refStrength?: number
+  /** Seedream 5.5：opaque | transparent */
+  background?: 'opaque' | 'transparent'
   outputDir?: string
 }
 

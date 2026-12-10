@@ -3,11 +3,18 @@ import type {
   AiChatRequest,
   AiChatResult,
   AiImageGenerateRequest,
+  AiImageModelParams,
   AiProviderId,
   AiVideoGenerateRequest
 } from '../../../../shared/types'
 import { authHeaders, fetchBinary, fetchJson } from '../http'
-import type { AiBinaryResult, AiJobHandle, AiProvider, AiRequestContext } from '../types'
+import type {
+  AiBinaryResult,
+  AiCatalogModel,
+  AiJobHandle,
+  AiProvider,
+  AiRequestContext
+} from '../types'
 import { AiError } from '../types'
 
 interface ChatCompletionResponse {
@@ -30,6 +37,7 @@ export function createOpenAiCompatibleProvider(opts: {
   imageModel?: string
   ttsModel?: string
   capabilities: AiProvider['capabilities']
+  imageCatalog?: AiCatalogModel[]
 }): AiProvider {
   const provider: AiProvider = {
     id: opts.id,
@@ -41,6 +49,7 @@ export function createOpenAiCompatibleProvider(opts: {
       ...(opts.imageModel ? { image: opts.imageModel } : {}),
       ...(opts.ttsModel ? { audio: opts.ttsModel } : {})
     },
+    ...(opts.imageCatalog?.length ? { modelCatalog: { image: opts.imageCatalog } } : {}),
 
     async ping(ctx) {
       await fetchJson(`${trimSlash(ctx.baseUrl)}/models`, {
@@ -77,16 +86,36 @@ export function createOpenAiCompatibleProvider(opts: {
       if (!opts.capabilities.includes('image')) {
         throw new AiError(`${opts.label} 不支持图片生成`, 'UNSUPPORTED')
       }
+      const catalog = opts.imageCatalog?.find((m) => m.id === req.model)
+      const imageParams = catalog?.params as AiImageModelParams | undefined
+      const maxN = imageParams?.n.max ?? 4
+      const minN = imageParams?.n.min ?? 1
+      const n = Math.min(Math.max(req.n ?? imageParams?.n.default ?? 1, minN), maxN)
+      const size = req.size || imageParams?.defaultSize || '1024x1024'
+      const sizeField = imageParams?.sizeField || 'size'
+      const body: Record<string, unknown> = {
+        model: req.model,
+        prompt: req.prompt,
+        [sizeField]: size
+      }
+      // SiliconFlow 用 batch_size；OpenAI 兼容多用 n + response_format
+      if (opts.id === 'siliconflow') {
+        body.batch_size = n
+      } else {
+        body.n = n
+        body.response_format = 'b64_json'
+      }
+      if (req.quality && imageParams?.qualities?.length) body.quality = req.quality
+      if (req.style && imageParams?.styles?.length) body.style = req.style
+      if (req.negativePrompt && imageParams?.negativePrompt) {
+        body.negative_prompt = req.negativePrompt
+      }
+      if (req.seed != null && imageParams?.seed) body.seed = req.seed
+
       const data = await fetchJson<ImageResponse>(`${trimSlash(ctx.baseUrl)}/images/generations`, {
         method: 'POST',
         headers: authHeaders(ctx.apiKey, ctx.accessToken),
-        body: {
-          model: req.model,
-          prompt: req.prompt,
-          n: req.n ?? 1,
-          size: req.size || '1024x1024',
-          response_format: 'b64_json'
-        },
+        body,
         signal: ctx.signal,
         timeoutMs: 180_000
       })

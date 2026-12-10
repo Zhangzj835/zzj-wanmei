@@ -171,7 +171,7 @@ export const imageTools: ToolItem[] = [
     to: '/ai/image',
     label: '文生图',
     title: '图片生成',
-    desc: '文生图，支持通义万相 / OpenAI / SiliconFlow 等。',
+    desc: '文生图，按模型适配尺寸、参考图与特性说明。',
     module: 'image',
     section: 'generate',
     keywords: ['文生图', '绘图', 'AI图', '图片生成']

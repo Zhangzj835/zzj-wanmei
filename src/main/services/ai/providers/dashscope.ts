@@ -1,11 +1,15 @@
+import { readFileSync } from 'fs'
+import { extname } from 'path'
 import type {
   AiAudioGenerateRequest,
   AiChatRequest,
   AiChatResult,
   AiImageGenerateRequest,
+  AiImageModelParams,
   AiVideoGenerateRequest,
   AiVideoModelParams
 } from '../../../../shared/types'
+import { resolveReferenceImagePaths } from '../../../../shared/ai-image-params'
 import { clampVideoDurationSec } from '../../../../shared/ai-video-params'
 import { authHeaders, fetchBinary, fetchJson } from '../http'
 import type { AiBinaryResult, AiCatalogModel, AiJobHandle, AiProvider, AiRequestContext } from '../types'
@@ -49,6 +53,54 @@ function wanI2vParams(opts: {
     inputModes: ['first_frame']
   }
 }
+
+const WANX_V1_PARAMS: AiImageModelParams = {
+  sizes: [
+    { id: '1024x1024', label: '1024×1024（1:1）' },
+    { id: '1280x720', label: '1280×720（16:9）' },
+    { id: '720x1280', label: '720×1280（9:16）' },
+    { id: '768x1152', label: '768×1152（2:3）' }
+  ],
+  defaultSize: '1024x1024',
+  n: { min: 1, max: 4, default: 1 },
+  negativePrompt: true,
+  seed: true,
+  maxReferenceImages: 1,
+  styles: [
+    { id: '<auto>', label: '自动' },
+    { id: '<photography>', label: '摄影' },
+    { id: '<portrait>', label: '人像写真' },
+    { id: '<3d cartoon>', label: '3D 卡通' },
+    { id: '<anime>', label: '动画' },
+    { id: '<oil painting>', label: '油画' },
+    { id: '<watercolor>', label: '水彩' },
+    { id: '<sketch>', label: '素描' },
+    { id: '<chinese painting>', label: '中国画' },
+    { id: '<flat illustration>', label: '扁平插画' }
+  ],
+  refModes: [
+    { id: 'repaint', label: '内容迁移（repaint）' },
+    { id: 'refonly', label: '风格迁移（refonly）' }
+  ],
+  sizeField: 'size'
+}
+
+const DASHSCOPE_IMAGE_MODELS: AiCatalogModel[] = [
+  {
+    id: 'wanx-v1',
+    label: '万相文生图 V1',
+    description:
+      '通义万相文生图 V1：支持中英提示词、多种预设风格，以及单张参考图（内容/风格迁移）。尺寸为固定四档。',
+    features: [
+      '文生图 + 单张参考图垫图',
+      '尺寸：1024×1024 / 1280×720 / 720×1280 / 768×1152',
+      '一次最多 4 张',
+      '负面提示词、风格预设、随机种子',
+      '参考模式：内容迁移 / 风格迁移'
+    ],
+    params: WANX_V1_PARAMS
+  }
+]
 
 const DASHSCOPE_VIDEO_MODELS: AiCatalogModel[] = [
   {
@@ -115,6 +167,7 @@ export const dashscopeProvider: AiProvider = {
     video: 'wanx2.1-t2v-plus'
   },
   modelCatalog: {
+    image: DASHSCOPE_IMAGE_MODELS,
     video: DASHSCOPE_VIDEO_MODELS
   },
 
@@ -149,20 +202,36 @@ export const dashscopeProvider: AiProvider = {
     req: AiImageGenerateRequest,
     ctx: AiRequestContext
   ): Promise<AiJobHandle | { images: AiBinaryResult[] }> {
+    const catalog = DASHSCOPE_IMAGE_MODELS.find((m) => m.id === req.model)
+    const imageParams = (catalog?.params as AiImageModelParams | undefined) || WANX_V1_PARAMS
+    const n = Math.min(Math.max(req.n ?? imageParams.n.default, imageParams.n.min), imageParams.n.max)
+    const size = (req.size || imageParams.defaultSize).replace(/x/gi, '*')
+    const refs = resolveReferenceImagePaths(req, imageParams.maxReferenceImages ?? 0)
+    const refDataUrl = refs[0] ? fileToDataUrl(refs[0]) : undefined
+
     // 优先 OpenAI 兼容 images（部分 DashScope 开通）
     try {
+      const compatBody: Record<string, unknown> = {
+        model: req.model,
+        prompt: req.prompt,
+        n,
+        size,
+        negative_prompt: req.negativePrompt
+      }
+      if (req.style) compatBody.style = req.style
+      if (refDataUrl) {
+        compatBody.ref_img = refDataUrl
+        if (req.refMode) compatBody.ref_mode = req.refMode
+        if (req.refStrength != null) compatBody.ref_strength = req.refStrength
+      }
+      if (req.seed != null) compatBody.seed = req.seed
+
       const data = await fetchJson<{
         data?: Array<{ b64_json?: string; url?: string }>
       }>(`${trim(ctx.baseUrl)}/images/generations`, {
         method: 'POST',
         headers: authHeaders(ctx.apiKey, ctx.accessToken),
-        body: {
-          model: req.model,
-          prompt: req.prompt,
-          n: req.n ?? 1,
-          size: req.size || '1024*1024',
-          negative_prompt: req.negativePrompt
-        },
+        body: compatBody,
         signal: ctx.signal,
         timeoutMs: 180_000
       })
@@ -187,6 +256,23 @@ export const dashscopeProvider: AiProvider = {
       /* fall through to async task API */
     }
 
+    const input: Record<string, unknown> = {
+      prompt: req.prompt,
+      negative_prompt: req.negativePrompt
+    }
+    if (refDataUrl) input.ref_img = refDataUrl
+
+    const parameters: Record<string, unknown> = {
+      size,
+      n
+    }
+    if (req.style) parameters.style = req.style
+    if (req.seed != null) parameters.seed = req.seed
+    if (refDataUrl) {
+      parameters.ref_mode = req.refMode || 'repaint'
+      if (req.refStrength != null) parameters.ref_strength = req.refStrength
+    }
+
     const taskBase = dashscopeTaskBase(ctx.baseUrl)
     const created = await fetchJson<{
       output?: { task_id?: string }
@@ -200,8 +286,8 @@ export const dashscopeProvider: AiProvider = {
       },
       body: {
         model: req.model,
-        input: { prompt: req.prompt, negative_prompt: req.negativePrompt },
-        parameters: { size: (req.size || '1024*1024').replace('x', '*'), n: req.n ?? 1 }
+        input,
+        parameters
       },
       signal: ctx.signal
     })
@@ -280,7 +366,7 @@ export const dashscopeProvider: AiProvider = {
     const taskBase = dashscopeTaskBase(ctx.baseUrl)
     const model = normalizeDashscopeVideoModel(req.model)
     const catalog = DASHSCOPE_VIDEO_MODELS.find((m) => m.id === model)
-    const params = catalog?.params
+    const params = catalog?.params as AiVideoModelParams | undefined
     const isI2v =
       /i2v/i.test(model) ||
       req.inputMode === 'first_frame' ||
@@ -545,6 +631,22 @@ async function materializeDashscopeAudio(
     mime: ext === 'wav' ? 'audio/wav' : 'audio/mpeg',
     ext
   }
+}
+
+function fileToDataUrl(filePath: string): string {
+  const buf = readFileSync(filePath)
+  const ext = extname(filePath).replace('.', '').toLowerCase() || 'png'
+  const mime =
+    ext === 'jpg' || ext === 'jpeg'
+      ? 'image/jpeg'
+      : ext === 'webp'
+        ? 'image/webp'
+        : ext === 'bmp'
+          ? 'image/bmp'
+          : ext === 'gif'
+            ? 'image/gif'
+            : 'image/png'
+  return `data:${mime};base64,${buf.toString('base64')}`
 }
 
 function trim(url: string): string {

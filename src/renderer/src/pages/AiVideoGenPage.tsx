@@ -9,6 +9,7 @@ import {
 import type {
   AiJob,
   AiVideoInputMode,
+  AiVideoModelParams,
   AiVideoOmniTaskType,
   TaskHistoryEntry
 } from '../../../shared/types'
@@ -33,7 +34,7 @@ export function AiVideoGenPage(): React.JSX.Element {
   } = useAiModels('video')
 
   const params = useMemo(
-    () => resolveVideoModelParams(selectedOption?.params),
+    () => resolveVideoModelParams(selectedOption?.params as AiVideoModelParams | undefined),
     [selectedOption?.params]
   )
 
@@ -262,7 +263,7 @@ export function AiVideoGenPage(): React.JSX.Element {
         </div>
 
         <AiVideoParamFields
-          params={selectedOption?.params}
+          params={params}
           busy={busy}
           inputMode={inputMode}
           onInputModeChange={setInputMode}

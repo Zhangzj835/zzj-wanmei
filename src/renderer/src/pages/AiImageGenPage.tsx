@@ -1,12 +1,19 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import {
+  clampImageCount,
+  pickImageSize,
+  resolveImageModelParams
+} from '../../../shared/ai-image-params'
+import type { AiImageModelParams, AiJob, TaskHistoryEntry } from '../../../shared/types'
 import { AiModelSelect } from '../components/AiModelSelect'
 import { PageHeader } from '../components/PageHeader'
 import { ProgressBar } from '../components/ProgressBar'
-import type { AiJob, TaskHistoryEntry } from '../../../shared/types'
 import { baseName } from '../utils/filePaths'
 import { toMediaSrc } from '../utils/mediaSrc'
 import { AiHistoryPanel } from './ai/AiHistoryPanel'
+import { AiImageParamFields } from './ai/AiImageParamFields'
 import { AiKeyGate } from './ai/AiKeyGate'
+import { AiModelInfoCard } from './ai/AiModelInfoCard'
 import { modelIdFromInput } from './ai/aiHistoryUtils'
 import { useAiJobSession } from './ai/useAiJobSession'
 import { useAiModels } from './ai/useAiModels'
@@ -25,26 +32,127 @@ function pathsFromJob(job: AiJob): string[] {
   return out
 }
 
+function applyImageInput(
+  input: Record<string, unknown>,
+  setters: {
+    setPrompt: (v: string) => void
+    setNegativePrompt: (v: string) => void
+    setSize: (v: string) => void
+    setN: (v: number) => void
+    setSeed: (v: string) => void
+    setQuality: (v: string) => void
+    setStyle: (v: string) => void
+    setReferenceImagePaths: (v: string[]) => void
+    setRefMode: (v: string) => void
+    setRefStrength: (v: number) => void
+    setTransparentBackground: (v: boolean) => void
+    setOutputDir: (v: string) => void
+    setSelectedModelId: (v: string) => void
+  }
+): void {
+  if (typeof input.prompt === 'string') setters.setPrompt(input.prompt)
+  if (typeof input.negativePrompt === 'string') setters.setNegativePrompt(input.negativePrompt)
+  if (typeof input.size === 'string') setters.setSize(input.size)
+  if (typeof input.n === 'number') setters.setN(input.n)
+  if (typeof input.seed === 'number') setters.setSeed(String(input.seed))
+  if (typeof input.quality === 'string') setters.setQuality(input.quality)
+  if (typeof input.style === 'string') setters.setStyle(input.style)
+  if (typeof input.refMode === 'string') setters.setRefMode(input.refMode)
+  if (typeof input.refStrength === 'number') setters.setRefStrength(input.refStrength)
+  if (input.background === 'transparent') setters.setTransparentBackground(true)
+  if (input.background === 'opaque') setters.setTransparentBackground(false)
+  if (typeof input.outputDir === 'string') setters.setOutputDir(input.outputDir)
+
+  const refs: string[] = []
+  if (Array.isArray(input.referenceImagePaths)) {
+    for (const p of input.referenceImagePaths) {
+      if (typeof p === 'string') refs.push(p)
+    }
+  }
+  if (typeof input.referenceImagePath === 'string' && input.referenceImagePath) {
+    if (!refs.includes(input.referenceImagePath)) refs.push(input.referenceImagePath)
+  }
+  if (refs.length) setters.setReferenceImagePaths(refs)
+
+  const modelId = modelIdFromInput(input)
+  if (modelId) setters.setSelectedModelId(modelId)
+}
+
 export function AiImageGenPage(): React.JSX.Element {
-  const { availableModels, selectedModelId, setSelectedModelId, providerId, model, hasAnyKey } =
-    useAiModels('image')
+  const {
+    availableModels,
+    selectedModelId,
+    setSelectedModelId,
+    selectedOption,
+    providerId,
+    model,
+    hasAnyKey
+  } = useAiModels('image')
+
+  const params = useMemo(
+    () => resolveImageModelParams(selectedOption?.params as AiImageModelParams | undefined),
+    [selectedOption?.params]
+  )
+
   const [prompt, setPrompt] = useState('')
   const [negativePrompt, setNegativePrompt] = useState('')
-  const [size, setSize] = useState('1024x1024')
-  const [n, setN] = useState(1)
+  const [size, setSize] = useState(params.defaultSize)
+  const [n, setN] = useState(params.n.default)
+  const [seed, setSeed] = useState('')
+  const [quality, setQuality] = useState(params.qualities?.[0]?.id || 'standard')
+  const [style, setStyle] = useState(params.styles?.[0]?.id || '')
+  const [referenceImagePaths, setReferenceImagePaths] = useState<string[]>([])
+  const [refMode, setRefMode] = useState(params.refModes?.[0]?.id || 'repaint')
+  const [refStrength, setRefStrength] = useState(0.7)
+  const [transparentBackground, setTransparentBackground] = useState(false)
   const [outputDir, setOutputDir] = useState('')
   const [paths, setPaths] = useState<string[]>([])
   const [message, setMessage] = useState<{ type: 'ok' | 'err'; text: string } | null>(null)
 
+  // 切换模型时钳制参数到声明范围
+  useEffect(() => {
+    setSize((prev) => pickImageSize(prev, params))
+    setN((prev) => clampImageCount(prev, params))
+    if (params.qualities?.length) {
+      setQuality((prev) =>
+        params.qualities!.some((q) => q.id === prev) ? prev : params.qualities![0].id
+      )
+    }
+    if (params.styles?.length) {
+      setStyle((prev) =>
+        params.styles!.some((s) => s.id === prev) ? prev : params.styles![0].id
+      )
+    } else {
+      setStyle('')
+    }
+    if (params.refModes?.length) {
+      setRefMode((prev) =>
+        params.refModes!.some((m) => m.id === prev) ? prev : params.refModes![0].id
+      )
+    }
+    const maxRefs = params.maxReferenceImages ?? 0
+    setReferenceImagePaths((prev) => (maxRefs > 0 ? prev.slice(0, maxRefs) : []))
+    if (!params.transparentBackground) setTransparentBackground(false)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 仅随型号 params 变化重置
+  }, [selectedModelId, params])
+
   const applyInput = useCallback(
     (input: Record<string, unknown>) => {
-      if (typeof input.prompt === 'string') setPrompt(input.prompt)
-      if (typeof input.negativePrompt === 'string') setNegativePrompt(input.negativePrompt)
-      if (typeof input.size === 'string') setSize(input.size)
-      if (typeof input.n === 'number') setN(input.n)
-      if (typeof input.outputDir === 'string') setOutputDir(input.outputDir)
-      const modelId = modelIdFromInput(input)
-      if (modelId) setSelectedModelId(modelId)
+      applyImageInput(input, {
+        setPrompt,
+        setNegativePrompt,
+        setSize,
+        setN,
+        setSeed,
+        setQuality,
+        setStyle,
+        setReferenceImagePaths,
+        setRefMode,
+        setRefStrength,
+        setTransparentBackground,
+        setOutputDir,
+        setSelectedModelId
+      })
     },
     [setSelectedModelId]
   )
@@ -83,15 +191,23 @@ export function AiImageGenPage(): React.JSX.Element {
   function restore(entry: TaskHistoryEntry): void {
     const input = entry.input
     if (!input) return
-    if (typeof input.prompt === 'string') setPrompt(input.prompt)
-    if (typeof input.negativePrompt === 'string') setNegativePrompt(input.negativePrompt)
-    if (typeof input.size === 'string') setSize(input.size)
-    if (typeof input.n === 'number') setN(input.n)
-    if (typeof input.outputDir === 'string') setOutputDir(input.outputDir)
-    const modelId = modelIdFromInput(input)
-    if (modelId && availableModels.some((m) => m.id === modelId)) {
-      setSelectedModelId(modelId)
-    }
+    applyImageInput(input, {
+      setPrompt,
+      setNegativePrompt,
+      setSize,
+      setN,
+      setSeed,
+      setQuality,
+      setStyle,
+      setReferenceImagePaths,
+      setRefMode,
+      setRefStrength,
+      setTransparentBackground,
+      setOutputDir,
+      setSelectedModelId: (id) => {
+        if (availableModels.some((m) => m.id === id)) setSelectedModelId(id)
+      }
+    })
     const outPaths: string[] = []
     if (Array.isArray(entry.output?.outputPaths)) {
       for (const p of entry.output.outputPaths) {
@@ -114,14 +230,32 @@ export function AiImageGenPage(): React.JSX.Element {
     setMessage(null)
     setPaths([])
     void window.wanmeiAPI.setUserSettings({ aiDefaultModels: { image: selectedModelId } })
+
+    const seedNum = seed.trim() === '' ? undefined : Number(seed)
+    const maxRefs = params.maxReferenceImages ?? 0
+
     await runTracked(() =>
       window.wanmeiAPI.aiGenerateImages({
         providerId,
         model,
         prompt: prompt.trim(),
-        negativePrompt: negativePrompt.trim() || undefined,
-        size,
-        n,
+        negativePrompt:
+          params.negativePrompt !== false && negativePrompt.trim()
+            ? negativePrompt.trim()
+            : undefined,
+        size: pickImageSize(size, params),
+        n: clampImageCount(n, params),
+        seed: Number.isFinite(seedNum) ? seedNum : undefined,
+        quality: params.qualities?.length ? quality : undefined,
+        style: params.styles?.length ? style || undefined : undefined,
+        referenceImagePaths: maxRefs > 0 ? referenceImagePaths.slice(0, maxRefs) : undefined,
+        refMode: maxRefs > 0 && params.refModes?.length ? refMode : undefined,
+        refStrength:
+          maxRefs > 0 && params.refModes?.length && referenceImagePaths.length
+            ? refStrength
+            : undefined,
+        background:
+          params.transparentBackground && transparentBackground ? 'transparent' : undefined,
         outputDir: outputDir || undefined
       })
     )
@@ -131,7 +265,7 @@ export function AiImageGenPage(): React.JSX.Element {
     <div>
       <PageHeader
         title="图片生成"
-        description="文生图。支持通义万相、OpenAI Images、SiliconFlow、火山方舟 Seedream。切页后任务继续，回来可接进度。"
+        description="文生图。按厂商与模型动态适配尺寸、张数、参考图等参数。切页后任务继续，回来可接进度。"
       />
       <AiKeyGate hasAnyKey={hasAnyKey} />
 
@@ -145,6 +279,10 @@ export function AiImageGenPage(): React.JSX.Element {
             disabled={busy}
             onChange={setSelectedModelId}
           />
+          <AiModelInfoCard
+            description={selectedOption?.description}
+            features={selectedOption?.features}
+          />
         </div>
         <div className="field">
           <label htmlFor="ai-img-prompt">提示词</label>
@@ -154,39 +292,35 @@ export function AiImageGenPage(): React.JSX.Element {
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
             disabled={busy}
+            placeholder="描述你想生成的画面…"
           />
         </div>
-        <div className="field">
-          <label htmlFor="ai-img-neg">负面提示（可选）</label>
-          <input
-            id="ai-img-neg"
-            value={negativePrompt}
-            onChange={(e) => setNegativePrompt(e.target.value)}
-            disabled={busy}
-          />
-        </div>
-        <div className="field__row">
-          <div className="field" style={{ flex: 1 }}>
-            <label htmlFor="ai-img-size">尺寸</label>
-            <select id="ai-img-size" value={size} onChange={(e) => setSize(e.target.value)} disabled={busy}>
-              <option value="1024x1024">1024×1024</option>
-              <option value="1792x1024">1792×1024</option>
-              <option value="1024x1792">1024×1792</option>
-            </select>
-          </div>
-          <div className="field" style={{ flex: 1 }}>
-            <label htmlFor="ai-img-n">张数</label>
-            <input
-              id="ai-img-n"
-              type="number"
-              min={1}
-              max={4}
-              value={n}
-              disabled={busy}
-              onChange={(e) => setN(Math.min(4, Math.max(1, Number(e.target.value) || 1)))}
-            />
-          </div>
-        </div>
+
+        <AiImageParamFields
+          params={params}
+          busy={busy}
+          negativePrompt={negativePrompt}
+          onNegativePromptChange={setNegativePrompt}
+          size={size}
+          onSizeChange={setSize}
+          n={n}
+          onNChange={setN}
+          seed={seed}
+          onSeedChange={setSeed}
+          quality={quality}
+          onQualityChange={setQuality}
+          style={style}
+          onStyleChange={setStyle}
+          referenceImagePaths={referenceImagePaths}
+          onReferenceImagePathsChange={setReferenceImagePaths}
+          refMode={refMode}
+          onRefModeChange={setRefMode}
+          refStrength={refStrength}
+          onRefStrengthChange={setRefStrength}
+          transparentBackground={transparentBackground}
+          onTransparentBackgroundChange={setTransparentBackground}
+        />
+
         <div className="field">
           <label>输出目录</label>
           <div className="field__row">

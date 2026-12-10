@@ -4,6 +4,7 @@ import type {
   AiChatRequest,
   AiChatResult,
   AiImageGenerateRequest,
+  AiImageModelParams,
   AiJobStatus,
   AiProviderId,
   AiVideoGenerateRequest,
@@ -40,8 +41,12 @@ export interface AiCatalogModel {
   id: string
   /** 下拉显示名；缺省用 id */
   label?: string
-  /** 仅 video：分型号参数声明 */
-  params?: AiVideoModelParams
+  /** 模型简介 */
+  description?: string
+  /** 能力要点 */
+  features?: string[]
+  /** video / image：分型号参数声明 */
+  params?: AiVideoModelParams | AiImageModelParams
 }
 
 export interface AiProvider {
