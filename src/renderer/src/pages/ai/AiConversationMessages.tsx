@@ -31,7 +31,14 @@ export function AiConversationMessages(props: {
   if (!messages.length && !busy) {
     return (
       <div className="ai-conv-empty">
-        <p>在下方输入内容开始对话。本会话会记住前后轮次。</p>
+        <div className="ai-conv-empty__glow" aria-hidden />
+        <div className="ai-conv-empty__card">
+          <div className="ai-conv-empty__badge">会话记忆已开启</div>
+          <h3 className="ai-conv-empty__title">从一句话开始创作</h3>
+          <p className="ai-conv-empty__desc">
+            在下方输入选题或提示词。同一会话内的修改会记住上下文，可多轮打磨结果。
+          </p>
+        </div>
       </div>
     )
   }
@@ -43,37 +50,59 @@ export function AiConversationMessages(props: {
           key={m.id}
           className={`ai-conv-bubble ai-conv-bubble--${m.role}${m.error ? ' ai-conv-bubble--error' : ''}`}
         >
-          <div className="ai-conv-bubble__meta">
-            {m.role === 'user' ? '你' : m.role === 'assistant' ? '助手' : '系统'}
+          <div className="ai-conv-bubble__head">
+            <span
+              className={`ai-conv-avatar ai-conv-avatar--${m.role === 'user' ? 'user' : 'assistant'}`}
+              aria-hidden
+            >
+              {m.role === 'user' ? '你' : 'AI'}
+            </span>
+            <div className="ai-conv-bubble__meta">
+              {m.role === 'user' ? '你' : m.role === 'assistant' ? '助手' : '系统'}
+            </div>
           </div>
-          {m.role === 'assistant' && m.generation?.markdown ? (
-            <MarkdownPreview source={m.generation.markdown} className="md-preview--result" />
-          ) : (
-            <div className="ai-conv-bubble__text">{m.content}</div>
-          )}
-          {m.generation?.prompt && m.generation.rewrittenFrom ? (
-            <details className="ai-conv-prompt-detail">
-              <summary>本轮实际提示词</summary>
-              <pre>{m.generation.prompt}</pre>
-            </details>
-          ) : null}
-          {m.attachments?.length ? (
-            <ul className="ai-conv-attachments">
-              {m.attachments.map((a) => (
-                <li key={`${a.kind}:${a.path}`}>{baseName(a.path)}</li>
-              ))}
-            </ul>
-          ) : null}
-          {renderMedia(m, onUseAsReference, onOpenPath)}
-          {footerActions?.(m)}
+          <div className="ai-conv-bubble__body">
+            {m.role === 'assistant' && m.generation?.markdown ? (
+              <MarkdownPreview source={m.generation.markdown} className="md-preview--result" />
+            ) : (
+              <div className="ai-conv-bubble__text">{m.content}</div>
+            )}
+            {m.generation?.prompt && m.generation.rewrittenFrom ? (
+              <details className="ai-conv-prompt-detail">
+                <summary>本轮实际提示词</summary>
+                <pre>{m.generation.prompt}</pre>
+              </details>
+            ) : null}
+            {m.attachments?.length ? (
+              <ul className="ai-conv-attachments">
+                {m.attachments.map((a) => (
+                  <li key={`${a.kind}:${a.path}`}>{baseName(a.path)}</li>
+                ))}
+              </ul>
+            ) : null}
+            {renderMedia(m, onUseAsReference, onOpenPath)}
+            {footerActions?.(m)}
+          </div>
         </article>
       ))}
       {busy ? (
         <article className="ai-conv-bubble ai-conv-bubble--assistant ai-conv-bubble--pending">
-          <div className="ai-conv-bubble__meta">助手</div>
-          <div className="ai-conv-bubble__text">
-            {statusMsg || '生成中…'}
-            {typeof percent === 'number' ? `（${Math.round(percent)}%）` : ''}
+          <div className="ai-conv-bubble__head">
+            <span className="ai-conv-avatar ai-conv-avatar--assistant" aria-hidden>
+              AI
+            </span>
+            <div className="ai-conv-bubble__meta">助手</div>
+          </div>
+          <div className="ai-conv-bubble__body">
+            <div className="ai-conv-typing">
+              <span />
+              <span />
+              <span />
+            </div>
+            <div className="ai-conv-bubble__text ai-conv-bubble__text--muted">
+              {statusMsg || '生成中…'}
+              {typeof percent === 'number' ? ` · ${Math.round(percent)}%` : ''}
+            </div>
           </div>
         </article>
       ) : null}

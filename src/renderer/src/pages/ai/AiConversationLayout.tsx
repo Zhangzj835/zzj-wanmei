@@ -33,7 +33,7 @@ export function AiConversationLayout(props: {
 
   return (
     <div className="ai-conv-page">
-      <header className="page-header">
+      <header className="page-header ai-conv-page__header">
         <h1 className="page-header__title">{title}</h1>
         <p className="page-header__desc">{description}</p>
       </header>
@@ -43,17 +43,26 @@ export function AiConversationLayout(props: {
       <div className="ai-conv-shell">
         <aside className="ai-conv-sidebar" aria-label="会话列表">
           <div className="ai-conv-sidebar__head">
-            <h2 className="ai-conv-sidebar__title">会话</h2>
-            <button type="button" className="btn btn--secondary" onClick={onCreate}>
+            <div>
+              <h2 className="ai-conv-sidebar__title">会话</h2>
+              <p className="ai-conv-sidebar__count">{summaries.length} 个对话</p>
+            </div>
+            <button type="button" className="btn btn--primary ai-conv-sidebar__new" onClick={onCreate}>
               新建
             </button>
           </div>
           {summaries.length === 0 ? (
-            <p className="field-hint ai-conv-sidebar__empty">暂无会话，点击新建开始。</p>
+            <div className="ai-conv-sidebar__empty">
+              <div className="ai-conv-sidebar__empty-icon" aria-hidden>
+                ✦
+              </div>
+              <p>暂无会话</p>
+              <p className="field-hint">点击「新建」开始一轮创作</p>
+            </div>
           ) : (
             <ul className="ai-conv-sidebar__list">
               {summaries.map((s) => (
-                <li key={s.id}>
+                <li key={s.id} className="ai-conv-sidebar__row">
                   <button
                     type="button"
                     className={`ai-conv-sidebar__item${activeId === s.id ? ' is-active' : ''}`}
@@ -70,7 +79,7 @@ export function AiConversationLayout(props: {
                   <div className="ai-conv-sidebar__item-actions">
                     <button
                       type="button"
-                      className="btn btn--ghost"
+                      className="ai-conv-icon-btn"
                       onClick={() => onRename(s.id)}
                       title="重命名"
                     >
@@ -78,7 +87,7 @@ export function AiConversationLayout(props: {
                     </button>
                     <button
                       type="button"
-                      className="btn btn--ghost"
+                      className="ai-conv-icon-btn ai-conv-icon-btn--danger"
                       onClick={() => onDelete(s.id)}
                       title="删除"
                     >
@@ -97,7 +106,7 @@ export function AiConversationLayout(props: {
         </div>
       </div>
 
-      {historyPanel}
+      {historyPanel ? <div className="ai-conv-history">{historyPanel}</div> : null}
     </div>
   )
 }

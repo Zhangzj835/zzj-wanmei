@@ -89,6 +89,9 @@ export function AiComposerBox(props: {
               disabled={disabled || !value.trim()}
               onClick={onSubmit}
             >
+              <span className="ai-composer__send-icon" aria-hidden>
+                ↑
+              </span>
               发送
             </button>
           </div>
