@@ -5,6 +5,8 @@ release
 *.log
 .DS_Store
 Thumbs.db
+*.tsbuildinfo
+scripts/check-dev-ports.mjs
 resources/ffmpeg/**
 !resources/ffmpeg/.gitkeep
 .env
