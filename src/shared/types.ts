@@ -6,6 +6,8 @@ export interface VideoInfo {
   codec: string
   format: string
   size: number
+  /** 是否含可播放视频流（不含封面图） */
+  hasVideo: boolean
   hasAudio: boolean
   audioCodec?: string
   /** 平均帧率 */
@@ -445,6 +447,29 @@ export interface AiImageModelParams {
   sizeField?: 'size' | 'image_size'
 }
 
+/** 厂商公开价 / 账号积分 的计费单位 */
+export type AiPriceUnitType =
+  | 'per_1k_tokens'
+  | 'per_image'
+  | 'per_request'
+  | 'per_second_video'
+  | 'per_1k_chars'
+
+export interface AiModelPricing {
+  /** 单价数值（CNY 元 或 积分） */
+  unitPrice: number
+  unitType: AiPriceUnitType
+  currency: 'CNY' | 'credits'
+  /** video：mode id → 相对单价倍率（缺省 1） */
+  modeMultiplier?: Record<string, number>
+  /** video：resolution → 相对单价倍率 */
+  resolutionMultiplier?: Record<string, number>
+  /** image：quality id → 相对单价倍率 */
+  qualityMultiplier?: Record<string, number>
+  /** 备注（悬停提示） */
+  note?: string
+}
+
 export interface AiModelOption {
   id: string
   label: string
@@ -456,6 +481,8 @@ export interface AiModelOption {
   description?: string
   /** 能力要点（选中后展示） */
   features?: string[]
+  /** 预估花费用的单价（自备 Key 为公开价；账号代理为积分） */
+  pricing?: AiModelPricing
 }
 
 export interface AiChatMessage {
@@ -665,22 +692,68 @@ export interface AiDewatermarkRegion {
   height: number
 }
 
+export type AiDewatermarkMarkKind = 'rect' | 'pencil'
+
+export interface AiDewatermarkPoint {
+  x: number
+  y: number
+}
+
+/** 去水印框选标记（源像素坐标，原点左上） */
+export interface AiDewatermarkMark {
+  id: string
+  kind: AiDewatermarkMarkKind
+  x: number
+  y: number
+  width: number
+  height: number
+  /** 绕中心顺时针旋转角度（度），默认 0 */
+  rotation?: number
+  /** 铅笔路径点 */
+  points?: AiDewatermarkPoint[]
+  /** 铅笔线宽（源像素），默认约 12 */
+  strokeWidth?: number
+}
+
+/** 去水印质量档：快速 delogo / 精细 removelogo / 本地 LaMa */
+export type DewatermarkQualityMode = 'fast' | 'quality' | 'ai'
+
 export interface AiDewatermarkRequest {
   inputPath: string
   outputPath: string
-  region: AiDewatermarkRegion
-  /** 视频抽帧间隔（秒），默认 1；图片忽略 */
+  /** 多处标记（优先）；兼容旧版单 region */
+  marks?: AiDewatermarkMark[]
+  /** @deprecated 请用 marks；保留以兼容历史任务恢复 */
+  region?: AiDewatermarkRegion
+  /**
+   * 质量模式。默认 fast。
+   * preferAiInpaint=true 且未设 qualityMode 时视为 ai。
+   */
+  qualityMode?: DewatermarkQualityMode
+  /** 视频抽帧间隔（秒）；仅 ai 模式「抽稀预览」时使用，正式导出默认逐帧 */
   sampleStepSec?: number
-  /** 优先使用 AI inpaint；默认 false 走本地 delogo */
+  /** @deprecated 请用 qualityMode:'ai'；保留兼容历史 */
   preferAiInpaint?: boolean
+  /** 视频重编码是否优先 GPU；图片忽略 */
+  useGpu?: boolean
   providerId?: AiProviderId
   model?: string
+}
+
+export interface LamaModelStatus {
+  ready: boolean
+  path: string
+  sizeBytes: number
+  /** 约 208MB（Carve lama_fp32.onnx） */
+  expectedBytes: number
 }
 
 export interface AiDewatermarkResult {
   outputPath: string
   jobId: string
-  method: 'delogo' | 'ai-inpaint'
+  method: 'delogo' | 'removelogo' | 'ai-inpaint'
+  /** 实际使用的视频编码器标签；图片无 */
+  encoder?: string
 }
 
 export interface AiJob {

@@ -46,13 +46,16 @@ export interface RunFfmpegOptions {
   args: string[]
   onStderr?: (chunk: string) => void
   signal?: AbortSignal
+  /** 子进程工作目录（滤镜引用相对路径时避免 Windows 盘符冒号） */
+  cwd?: string
 }
 
 export function runFfmpeg(options: RunFfmpegOptions): Promise<void> {
   assertFfmpegAvailable()
   return new Promise((resolve, reject) => {
     const child = spawn(getFfmpegPath(), options.args, {
-      windowsHide: true
+      windowsHide: true,
+      cwd: options.cwd
     }) as ChildProcessWithoutNullStreams
 
     const onAbort = (): void => {

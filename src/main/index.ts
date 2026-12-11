@@ -128,10 +128,28 @@ import type {
   WatermarkPosition
 } from '../shared/types'
 
+const VIDEO_EXTENSIONS = ['mp4', 'mov', 'mkv', 'avi', 'webm', 'flv', 'm4v', 'wmv']
+
 const VIDEO_FILTERS = [
   {
     name: '视频',
-    extensions: ['mp4', 'mov', 'mkv', 'avi', 'webm', 'flv', 'm4v', 'wmv']
+    extensions: VIDEO_EXTENSIONS
+  }
+]
+
+/** 格式转换：视频 + M4A（纯音频封装为 MP4 等） */
+const CONVERT_INPUT_FILTERS = [
+  {
+    name: '视频与 M4A',
+    extensions: [...VIDEO_EXTENSIONS, 'm4a']
+  },
+  {
+    name: '视频',
+    extensions: VIDEO_EXTENSIONS
+  },
+  {
+    name: 'M4A 音频',
+    extensions: ['m4a']
   }
 ]
 
@@ -198,6 +216,16 @@ function registerIpc(): void {
       title: '选择视频文件（可多选）',
       properties: ['openFile', 'multiSelections'],
       filters: VIDEO_FILTERS
+    })
+    if (result.canceled || result.filePaths.length === 0) return []
+    return result.filePaths
+  })
+
+  ipcMain.handle('dialog:openConvertInputs', async () => {
+    const result = await dialog.showOpenDialog({
+      title: '选择要转换的文件（可多选）',
+      properties: ['openFile', 'multiSelections'],
+      filters: CONVERT_INPUT_FILTERS
     })
     if (result.canceled || result.filePaths.length === 0) return []
     return result.filePaths
@@ -301,9 +329,12 @@ function registerIpc(): void {
     return readFileSync(fullPath, 'utf8')
   })
 
-  ipcMain.handle('video:probe', async (_e, inputPath: string) => {
-    return probeVideo(inputPath)
-  })
+  ipcMain.handle(
+    'video:probe',
+    async (_e, inputPath: string, options?: { allowAudioOnly?: boolean }) => {
+      return probeVideo(inputPath, options)
+    }
+  )
 
   ipcMain.handle(
     'video:defaultResolutionPath',

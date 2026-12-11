@@ -40,7 +40,7 @@ API Key 可自备（[各厂商申请与截图说明](docs/api-keys.md)）；也�
 - 文生 / 图生短视频（可灵 / 通义万相视频 / 火山方舟 Seedance）
 - 修改分辨率（可限制最大体积）
 - 视频压缩（目标体积 / CRF，支持 GPU）
-- 去水印（本地 FFmpeg delogo，框选区域）
+- 去水印（快速 delogo / 精细 removelogo / 本地 LaMa AI；多处框选 / 旋转 / 铅笔描边；[说明](docs/dewatermark.md)）
 - 克隆视频（改元数据改变 MD5）
 - 提取音频 / 去音轨
 - 截取片段（起点帧预览）

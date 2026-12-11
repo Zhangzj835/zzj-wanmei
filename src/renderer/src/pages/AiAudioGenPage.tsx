@@ -1,9 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
+import {
+  estimateAiCost,
+  formatAiCostEstimate
+} from '../../../shared/ai-model-pricing'
+import { defaultVoiceForProvider, voicesForProvider } from '../../../shared/ai-voices'
 import { AiModelSelect } from '../components/AiModelSelect'
 import { ProgressBar } from '../components/ProgressBar'
-import { defaultVoiceForProvider, voicesForProvider } from '../../../shared/ai-voices'
 import { AiComposerBox } from './ai/AiComposerBox'
+import { AiComposerChipSelect } from './ai/AiComposerChipSelect'
 import { AiConversationLayout } from './ai/AiConversationLayout'
 import { AiConversationMessages } from './ai/AiConversationMessages'
 import { AiHistoryPanel } from './ai/AiHistoryPanel'
@@ -16,8 +21,15 @@ import '../styles/components.css'
 export function AiAudioGenPage(): React.JSX.Element {
   const location = useLocation()
   const incoming = (location.state as { text?: string } | null)?.text
-  const { availableModels, selectedModelId, setSelectedModelId, providerId, model, hasAnyKey } =
-    useAiModels('audio')
+  const {
+    availableModels,
+    selectedModelId,
+    setSelectedModelId,
+    selectedOption,
+    providerId,
+    model,
+    hasAnyKey
+  } = useAiModels('audio')
   const chatModels = useAiModels('chat')
 
   const {
@@ -50,7 +62,17 @@ export function AiAudioGenPage(): React.JSX.Element {
   const voiceOptions = useMemo(() => voicesForProvider(providerId, model), [providerId, model])
   const canPreview = hasVoicePreview(providerId, voice)
   const voiceLabel = voiceOptions.find((v) => v.id === voice)?.label || voice
-  const paramsSummary = `${voiceLabel} · ${speed}x · ${format.toUpperCase()}`
+  const speedOptions = Array.from({ length: 16 }, (_, i) => {
+    const v = Math.round((0.5 + i * 0.1) * 10) / 10
+    return { id: String(v), label: `${v}x` }
+  })
+  const costEstimate = useMemo(() => {
+    const amount = estimateAiCost(selectedOption?.pricing, {
+      chars: Math.max(1, text.trim().length),
+      requests: 1
+    })
+    return formatAiCostEstimate(amount, selectedOption?.pricing)
+  }, [selectedOption?.pricing, text])
 
   const ensureConversation = useCallback(async () => {
     if (activeId && conversation) return conversation
@@ -196,81 +218,76 @@ export function AiAudioGenPage(): React.JSX.Element {
               onChange={setSelectedModelId}
             />
           }
-          paramsSummary={paramsSummary}
+          barChips={
+            <>
+              <AiComposerChipSelect
+                id="ai-aud-voice-chip"
+                label={voiceLabel}
+                title="音色"
+                value={voice}
+                options={voiceOptions.map((v) => ({ id: v.id, label: v.label }))}
+                disabled={busy || !voiceOptions.length}
+                onChange={(id) => {
+                  setVoice(id)
+                  setPreviewUrl(null)
+                }}
+              />
+              <AiComposerChipSelect
+                id="ai-aud-speed-chip"
+                label={`${speed}x`}
+                title="语速"
+                value={String(speed)}
+                options={speedOptions}
+                disabled={busy}
+                onChange={(id) => setSpeed(Number(id) || 1)}
+              />
+              <AiComposerChipSelect
+                id="ai-aud-fmt-chip"
+                label={format.toUpperCase()}
+                title="格式"
+                value={format}
+                options={[
+                  { id: 'mp3', label: 'MP3' },
+                  { id: 'wav', label: 'WAV' }
+                ]}
+                disabled={busy}
+                onChange={(id) => setFormat(id as 'mp3' | 'wav')}
+              />
+            </>
+          }
+          moreDot={Boolean(outputDir) || Boolean(previewUrl)}
           paramsOpen={paramsOpen}
           onParamsOpenChange={setParamsOpen}
+          costEstimate={costEstimate}
+          costEstimateTitle={selectedOption?.pricing?.note}
           paramsPanel={
             <>
-              <div className="field__row">
-                <div className="field" style={{ flex: 1 }}>
-                  <label htmlFor="ai-aud-voice">音色</label>
-                  <div className="field__row">
-                    <select
-                      id="ai-aud-voice"
-                      value={voice}
-                      onChange={(e) => {
-                        setVoice(e.target.value)
-                        setPreviewUrl(null)
-                      }}
-                      disabled={busy || !voiceOptions.length}
-                    >
-                      {voiceOptions.map((v) => (
-                        <option key={v.id} value={v.id}>
-                          {v.label}
-                        </option>
-                      ))}
-                    </select>
-                    <button
-                      type="button"
-                      className="btn btn--secondary"
-                      disabled={busy || !canPreview}
-                      onClick={() => previewVoice()}
-                    >
-                      试听
-                    </button>
-                  </div>
-                  {previewUrl ? (
-                    <audio
-                      ref={previewAudioRef}
-                      controls
-                      src={previewUrl}
-                      style={{ display: 'block', marginTop: 8, maxWidth: '100%' }}
-                    />
-                  ) : (
-                    <p className="field-hint">
-                      {canPreview
-                        ? '点击「试听」播放预置样音（不调用 API）。'
-                        : '当前音色暂无预置试听。'}
-                    </p>
-                  )}
-                </div>
-              </div>
-              <div className="field__row">
-                <div className="field">
-                  <label htmlFor="ai-aud-speed">语速</label>
-                  <input
-                    id="ai-aud-speed"
-                    type="number"
-                    min={0.5}
-                    max={2}
-                    step={0.1}
-                    value={speed}
-                    onChange={(e) => setSpeed(Number(e.target.value) || 1)}
-                    disabled={busy}
-                  />
-                </div>
-                <div className="field">
-                  <label htmlFor="ai-aud-fmt">格式</label>
-                  <select
-                    id="ai-aud-fmt"
-                    value={format}
-                    onChange={(e) => setFormat(e.target.value as 'mp3' | 'wav')}
-                    disabled={busy}
+              <div className="field">
+                <label>音色试听</label>
+                <div className="field__row">
+                  <button
+                    type="button"
+                    className="btn btn--secondary"
+                    disabled={busy || !canPreview}
+                    onClick={() => previewVoice()}
                   >
-                    <option value="mp3">MP3</option>
-                    <option value="wav">WAV</option>
-                  </select>
+                    试听
+                  </button>
                 </div>
+                {previewUrl ? (
+                  <audio
+                    ref={previewAudioRef}
+                    controls
+                    src={previewUrl}
+                    style={{ display: 'block', marginTop: 8, maxWidth: '100%' }}
+                  />
+                ) : (
+                  <p className="field-hint">
+                    {canPreview
+                      ? '点击「试听」播放预置样音（不调用 API）。'
+                      : '当前音色暂无预置试听。'}
+                  </p>
+                )}
               </div>
               <div className="field">
                 <label>输出目录</label>

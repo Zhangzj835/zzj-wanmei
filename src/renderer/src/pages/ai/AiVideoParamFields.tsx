@@ -1,5 +1,4 @@
 import {
-  AI_VIDEO_INPUT_MODE_LABELS,
   AI_VIDEO_OMNI_TASK_LABELS,
   resolveVideoModelParams
 } from '../../../../shared/ai-video-params'
@@ -14,7 +13,6 @@ export interface AiVideoParamFieldsProps {
   params: AiVideoModelParams | undefined
   busy: boolean
   inputMode: AiVideoInputMode
-  onInputModeChange: (mode: AiVideoInputMode) => void
   imagePath: string | null
   onImagePathChange: (path: string | null) => void
   lastFramePath: string | null
@@ -27,49 +25,27 @@ export interface AiVideoParamFieldsProps {
   onReferenceAudioPathChange: (path: string | null) => void
   omniTaskType: AiVideoOmniTaskType
   onOmniTaskTypeChange: (t: AiVideoOmniTaskType) => void
-  durationSec: number
-  onDurationSecChange: (n: number) => void
-  aspectRatio: string
-  onAspectRatioChange: (v: string) => void
-  resolution: string
-  onResolutionChange: (v: string) => void
-  mode: string
-  onModeChange: (v: string) => void
 }
 
+/** 「更多」面板：参考媒体与全模态任务（栏内芯片已展示模式/时长/比例等） */
 export function AiVideoParamFields(props: AiVideoParamFieldsProps): React.JSX.Element {
   const p = resolveVideoModelParams(props.params)
   const lockAdaptive =
     props.inputMode === 'omni' &&
     (props.omniTaskType === 'edit' || props.omniTaskType === 'extend')
   const lockDurationAuto = props.inputMode === 'omni' && props.omniTaskType === 'edit'
-  const hideAspect =
+  const maxRefImages = p.refs.maxReferenceImages ?? 4
+  const needsMedia =
     props.inputMode === 'first_frame' ||
     props.inputMode === 'first_last_frame' ||
-    lockAdaptive ||
-    p.aspectRatios.length === 0
-  const maxRefImages = p.refs.maxReferenceImages ?? 4
+    props.inputMode === 'omni'
+
+  if (!needsMedia) {
+    return <p className="field-hint">当前为文生视频，无需额外参考媒体。</p>
+  }
 
   return (
     <>
-      {p.inputModes.length > 1 ? (
-        <div className="field">
-          <label htmlFor="ai-vid-input-mode">输入模式</label>
-          <select
-            id="ai-vid-input-mode"
-            value={props.inputMode}
-            disabled={props.busy}
-            onChange={(e) => props.onInputModeChange(e.target.value as AiVideoInputMode)}
-          >
-            {p.inputModes.map((m) => (
-              <option key={m} value={m}>
-                {AI_VIDEO_INPUT_MODE_LABELS[m]}
-              </option>
-            ))}
-          </select>
-        </div>
-      ) : null}
-
       {props.inputMode === 'first_frame' || props.inputMode === 'first_last_frame' ? (
         <div className="field">
           <label>首帧参考图{props.inputMode === 'first_last_frame' ? '（必选）' : ''}</label>
@@ -224,107 +200,6 @@ export function AiVideoParamFields(props: AiVideoParamFieldsProps): React.JSX.El
           ) : null}
         </>
       ) : null}
-
-      <div className="field__row">
-        <div className="field" style={{ flex: 1 }}>
-          <label htmlFor="ai-vid-dur">
-            时长
-            {p.durationSec.allowAuto ? '（秒，可选智能）' : `（秒，${p.durationSec.min}–${p.durationSec.max}）`}
-          </label>
-          {p.durationSec.allowAuto ? (
-            <select
-              id="ai-vid-dur"
-              value={lockDurationAuto ? -1 : props.durationSec}
-              disabled={props.busy || lockDurationAuto}
-              onChange={(e) => props.onDurationSecChange(Number(e.target.value))}
-            >
-              <option value={-1}>智能（由模型决定）</option>
-              {Array.from(
-                { length: p.durationSec.max - p.durationSec.min + 1 },
-                (_, i) => p.durationSec.min + i
-              ).map((sec) => (
-                <option key={sec} value={sec}>
-                  {sec} 秒
-                </option>
-              ))}
-            </select>
-          ) : (
-            <input
-              id="ai-vid-dur"
-              type="number"
-              min={p.durationSec.min}
-              max={p.durationSec.max}
-              value={props.durationSec}
-              disabled={props.busy}
-              onChange={(e) => {
-                const v = Number(e.target.value) || p.durationSec.default
-                props.onDurationSecChange(
-                  Math.min(p.durationSec.max, Math.max(p.durationSec.min, v))
-                )
-              }}
-            />
-          )}
-        </div>
-
-        {!hideAspect ? (
-          <div className="field" style={{ flex: 1 }}>
-            <label htmlFor="ai-vid-ratio">比例</label>
-            <select
-              id="ai-vid-ratio"
-              value={props.aspectRatio}
-              disabled={props.busy}
-              onChange={(e) => props.onAspectRatioChange(e.target.value)}
-            >
-              {p.aspectRatios.map((r) => (
-                <option key={r} value={r}>
-                  {r === 'adaptive' ? 'adaptive（自动）' : r}
-                </option>
-              ))}
-            </select>
-          </div>
-        ) : lockAdaptive ? (
-          <div className="field" style={{ flex: 1 }}>
-            <label>比例</label>
-            <input type="text" value="adaptive" readOnly disabled />
-          </div>
-        ) : null}
-
-        {p.resolutions?.length ? (
-          <div className="field" style={{ flex: 1 }}>
-            <label htmlFor="ai-vid-res">分辨率</label>
-            <select
-              id="ai-vid-res"
-              value={props.resolution}
-              disabled={props.busy}
-              onChange={(e) => props.onResolutionChange(e.target.value)}
-            >
-              {p.resolutions.map((r) => (
-                <option key={r} value={r}>
-                  {r}
-                </option>
-              ))}
-            </select>
-          </div>
-        ) : null}
-
-        {p.modes?.length ? (
-          <div className="field" style={{ flex: 1 }}>
-            <label htmlFor="ai-vid-mode">清晰度</label>
-            <select
-              id="ai-vid-mode"
-              value={props.mode}
-              disabled={props.busy}
-              onChange={(e) => props.onModeChange(e.target.value)}
-            >
-              {p.modes.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.label}
-                </option>
-              ))}
-            </select>
-          </div>
-        ) : null}
-      </div>
     </>
   )
 }

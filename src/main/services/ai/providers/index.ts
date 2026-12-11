@@ -1,3 +1,7 @@
+import {
+  creditsPricing,
+  lookupVendorPricing
+} from '../../../../shared/ai-model-pricing'
 import type {
   AiCapability,
   AiImageModelParams,
@@ -156,6 +160,7 @@ export function listModelsForCapabilitySync(capability: AiCapability): AiModelOp
           label: m.label ? `${p.label} · ${m.label}` : `${p.label} · ${m.id}`,
           providerId: p.id,
           capability,
+          pricing: lookupVendorPricing(p.id, m.id, capability),
           ...(m.params ? { params: m.params } : {}),
           ...(m.description ? { description: m.description } : {}),
           ...(m.features?.length ? { features: m.features } : {})
@@ -169,7 +174,8 @@ export function listModelsForCapabilitySync(capability: AiCapability): AiModelOp
       id: `${p.id}:${model}`,
       label: `${p.label} · ${model}`,
       providerId: p.id,
-      capability
+      capability,
+      pricing: lookupVendorPricing(p.id, model, capability)
     })
   }
   return out
@@ -189,7 +195,13 @@ export async function listModelsForCapability(capability: AiCapability): Promise
           ? apiBaseUrl.replace(/\/+$/, '')
           : `${apiBaseUrl.replace(/\/+$/, '')}/v1`
         const data = await fetchJson<{
-          data?: Array<{ id: string; label?: string; capability?: string }>
+          data?: Array<{
+            id: string
+            label?: string
+            capability?: string
+            unitPrice?: number
+            unitType?: string
+          }>
         }>(`${base}/models`, {
           headers: { Authorization: `Bearer ${session.accessToken}`, Accept: 'application/json' }
         })
@@ -201,7 +213,11 @@ export async function listModelsForCapability(capability: AiCapability): Promise
             id: `wanmei:${m.id}`,
             label: m.label ? `万媒账号 · ${m.label}` : `万媒账号 · ${m.id}`,
             providerId: 'wanmei' as AiProviderId,
-            capability
+            capability,
+            pricing:
+              m.unitPrice != null && m.unitType
+                ? creditsPricing(m.unitPrice, m.unitType)
+                : creditsPricing(1, 'per_request')
           }))
         }
       } catch {

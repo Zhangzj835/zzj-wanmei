@@ -22,7 +22,18 @@ export function defaultConvertOutputPath(
   return join(dir, `${name}_converted${EXT[format]}`)
 }
 
-function reencodeArgs(format: ConvertFormat): string[] {
+function reencodeArgs(format: ConvertFormat, audioOnly: boolean): string[] {
+  if (audioOnly) {
+    if (format === 'webm') {
+      return ['-vn', '-c:a', 'libopus', '-b:a', '128k']
+    }
+    if (format === 'avi') {
+      return ['-vn', '-c:a', 'mp3', '-b:a', '192k']
+    }
+    // mp4 / mov / mkv：纯音频封装（如 M4A → MP4）
+    return ['-vn', '-c:a', 'aac', '-b:a', '192k']
+  }
+
   if (format === 'webm') {
     return ['-c:v', 'libvpx-vp9', '-crf', '32', '-b:v', '0', '-c:a', 'libopus', '-b:a', '128k']
   }
@@ -41,12 +52,18 @@ export async function convertVideo(
     throw new Error('输入文件不存在')
   }
 
-  const info = await probeVideo(options.inputPath)
+  const info = await probeVideo(options.inputPath, { allowAudioOnly: true })
+  const audioOnly = !info.hasVideo
+  if (audioOnly && !info.hasAudio) {
+    throw new Error('未检测到可转换的音视频流')
+  }
+
   const preferCopy = options.preferCopy !== false
   const srcExt = extname(options.inputPath).toLowerCase()
   const sameContainer = srcExt === EXT[options.format]
-  // webm 通常无法从任意源直接 copy
-  const canTryCopy = preferCopy && options.format !== 'webm' && !sameContainer
+  // webm 通常无法从任意源直接 copy；纯音频 webm 也走重编码更稳妥
+  const canTryCopy =
+    preferCopy && options.format !== 'webm' && !sameContainer
 
   if (canTryCopy) {
     try {
@@ -80,7 +97,13 @@ export async function convertVideo(
   }
 
   await runFfmpeg({
-    args: ['-y', '-i', options.inputPath, ...reencodeArgs(options.format), options.outputPath],
+    args: [
+      '-y',
+      '-i',
+      options.inputPath,
+      ...reencodeArgs(options.format, audioOnly),
+      options.outputPath
+    ],
     signal,
     onStderr: (chunk) => {
       const p = parseFfmpegTimeProgress(chunk, info.duration)

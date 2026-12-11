@@ -1,25 +1,16 @@
-import {
-  clampImageCount,
-  resolveImageModelParams
-} from '../../../../shared/ai-image-params'
+import { resolveImageModelParams } from '../../../../shared/ai-image-params'
 import type { AiImageModelParams } from '../../../../shared/types'
 import { baseName } from '../../utils/filePaths'
 
 export interface AiImageParamFieldsProps {
   params: AiImageModelParams | undefined
   busy: boolean
+  /** full：全部字段；more：仅复杂项（栏内芯片已展示尺寸/张数/画质/风格） */
+  variant?: 'full' | 'more'
   negativePrompt: string
   onNegativePromptChange: (v: string) => void
-  size: string
-  onSizeChange: (v: string) => void
-  n: number
-  onNChange: (n: number) => void
   seed: string
   onSeedChange: (v: string) => void
-  quality: string
-  onQualityChange: (v: string) => void
-  style: string
-  onStyleChange: (v: string) => void
   referenceImagePaths: string[]
   onReferenceImagePathsChange: (paths: string[]) => void
   refMode: string
@@ -35,11 +26,8 @@ export function AiImageParamFields(props: AiImageParamFieldsProps): React.JSX.El
   const maxRefs = p.maxReferenceImages ?? 0
   const showNeg = p.negativePrompt !== false
   const showSeed = Boolean(p.seed)
-  const showQuality = Boolean(p.qualities?.length)
-  const showStyle = Boolean(p.styles?.length)
   const showRefMode = maxRefs > 0 && Boolean(p.refModes?.length)
   const showTransparent = Boolean(p.transparentBackground)
-  const nLocked = p.n.min === p.n.max
 
   return (
     <>
@@ -146,80 +134,6 @@ export function AiImageParamFields(props: AiImageParamFieldsProps): React.JSX.El
               onChange={(e) => props.onRefStrengthChange(Number(e.target.value))}
             />
           </div>
-        </div>
-      ) : null}
-
-      <div className="field__row">
-        <div className="field" style={{ flex: 1 }}>
-          <label htmlFor="ai-img-size">尺寸 / 分辨率</label>
-          <select
-            id="ai-img-size"
-            value={props.size}
-            onChange={(e) => props.onSizeChange(e.target.value)}
-            disabled={props.busy}
-          >
-            {p.sizes.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.label}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="field" style={{ flex: 1 }}>
-          <label htmlFor="ai-img-n">
-            张数
-            {nLocked ? `（固定 ${p.n.max}）` : `（${p.n.min}–${p.n.max}）`}
-          </label>
-          <input
-            id="ai-img-n"
-            type="number"
-            min={p.n.min}
-            max={p.n.max}
-            value={props.n}
-            disabled={props.busy || nLocked}
-            onChange={(e) =>
-              props.onNChange(clampImageCount(Number(e.target.value) || p.n.default, p))
-            }
-          />
-        </div>
-      </div>
-
-      {showQuality || showStyle ? (
-        <div className="field__row">
-          {showQuality ? (
-            <div className="field" style={{ flex: 1 }}>
-              <label htmlFor="ai-img-quality">画质</label>
-              <select
-                id="ai-img-quality"
-                value={props.quality}
-                disabled={props.busy}
-                onChange={(e) => props.onQualityChange(e.target.value)}
-              >
-                {(p.qualities || []).map((q) => (
-                  <option key={q.id} value={q.id}>
-                    {q.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-          ) : null}
-          {showStyle ? (
-            <div className="field" style={{ flex: 1 }}>
-              <label htmlFor="ai-img-style">风格</label>
-              <select
-                id="ai-img-style"
-                value={props.style}
-                disabled={props.busy}
-                onChange={(e) => props.onStyleChange(e.target.value)}
-              >
-                {(p.styles || []).map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-          ) : null}
         </div>
       ) : null}
 

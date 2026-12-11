@@ -199,6 +199,7 @@ export function installWanmeiBrowserMock(): void {
     workflowDefaultNodeData: async () => ({}),
 
     openVideosDialog: async () => [],
+    openConvertInputsDialog: async () => [],
     openVideoDialog: async () => null,
     openImagesDialog: async () => [],
     openImageDialog: async () => null,

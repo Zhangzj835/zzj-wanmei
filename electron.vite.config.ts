@@ -4,7 +4,21 @@ import react from '@vitejs/plugin-react'
 
 export default defineConfig({
   main: {
-    plugins: [externalizeDepsPlugin()]
+    // onnxruntime-node 含原生 .node，必须外置，否则动态 require bin/napi-v3 会失败
+    plugins: [
+      externalizeDepsPlugin({
+        include: ['onnxruntime-node', 'onnxruntime-common', 'sharp']
+      })
+    ],
+    build: {
+      rollupOptions: {
+        input: {
+          index: resolve('src/main/index.ts'),
+          'lama-worker': resolve('src/main/services/ai/lama-worker.ts')
+        },
+        external: ['onnxruntime-node', 'onnxruntime-common']
+      }
+    }
   },
   preload: {
     plugins: [externalizeDepsPlugin()]

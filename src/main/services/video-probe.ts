@@ -17,13 +17,52 @@ export function parseFrameRate(rate: unknown): number {
   return Number.isFinite(n) && n > 0 ? n : 0
 }
 
-export async function probeVideo(inputPath: string): Promise<VideoInfo> {
+function isAttachedPic(stream: Record<string, unknown>): boolean {
+  const disp = stream.disposition as Record<string, unknown> | undefined
+  if (Number(disp?.attached_pic) === 1) return true
+  const codec = String(stream.codec_name || '')
+  return codec === 'mjpeg' || codec === 'png'
+}
+
+export type ProbeVideoOptions = {
+  /** 允许纯音频输入（如 M4A），用于格式转换等场景 */
+  allowAudioOnly?: boolean
+}
+
+export async function probeVideo(
+  inputPath: string,
+  options?: ProbeVideoOptions
+): Promise<VideoInfo> {
   const data = await runFfprobeJson(inputPath)
   const streams = (data.streams as Array<Record<string, unknown>>) || []
   const format = (data.format as Record<string, unknown>) || {}
-  const video = streams.find((s) => s.codec_type === 'video')
-  if (!video) throw new Error('未检测到视频流')
+  const video = streams.find((s) => s.codec_type === 'video' && !isAttachedPic(s))
   const audio = streams.find((s) => s.codec_type === 'audio')
+
+  if (!video) {
+    if (!options?.allowAudioOnly || !audio) {
+      throw new Error(options?.allowAudioOnly ? '未检测到视频或音频流' : '未检测到视频流')
+    }
+
+    const duration = Number(format.duration) || Number(audio.duration) || 0
+    const formatName = String(format.format_name || extname(inputPath).slice(1) || 'unknown')
+    const size = Number(format.size) || statSync(inputPath).size
+
+    return {
+      path: inputPath,
+      width: 0,
+      height: 0,
+      duration,
+      codec: String(audio.codec_name || 'unknown'),
+      format: formatName,
+      size,
+      hasVideo: false,
+      hasAudio: true,
+      audioCodec: String(audio.codec_name || 'unknown'),
+      fps: 0,
+      frameCount: 0
+    }
+  }
 
   const width = Number(video.width) || 0
   const height = Number(video.height) || 0
@@ -49,6 +88,7 @@ export async function probeVideo(inputPath: string): Promise<VideoInfo> {
     codec,
     format: formatName,
     size,
+    hasVideo: true,
     hasAudio: Boolean(audio),
     audioCodec: audio ? String(audio.codec_name || 'unknown') : undefined,
     fps: Math.round(fps * 1000) / 1000,

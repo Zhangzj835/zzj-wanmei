@@ -68,7 +68,7 @@ export function ConvertPage(): React.JSX.Element {
     const entries: FileEntry[] = []
     for (const path of paths) {
       try {
-        const info = await window.wanmeiAPI.probeVideo(path)
+        const info = await window.wanmeiAPI.probeVideo(path, { allowAudioOnly: true })
         entries.push({ path, info })
       } catch (err) {
         entries.push({
@@ -82,7 +82,7 @@ export function ConvertPage(): React.JSX.Element {
   }
 
   async function pickInputs(): Promise<void> {
-    const paths = await window.wanmeiAPI.openVideosDialog()
+    const paths = await window.wanmeiAPI.openConvertInputsDialog()
     await loadPaths(paths)
   }
 
@@ -152,12 +152,12 @@ export function ConvertPage(): React.JSX.Element {
     <div>
       <PageHeader
         title="格式转换"
-        description="批量转换容器格式（MP4 / MOV / MKV / WebM / AVI）。优先流复制，不兼容时自动重编码。"
+        description="批量转换容器格式（MP4 / MOV / MKV / WebM / AVI），支持 M4A 转 MP4。优先流复制，不兼容时自动重编码。"
       />
 
       <section className="panel">
         <FileDropZone
-          label="输入视频（可多选）"
+          label="输入文件（可多选，含视频与 M4A）"
           count={files.length}
           disabled={running}
           onPick={() => void pickInputs()}
@@ -172,7 +172,7 @@ export function ConvertPage(): React.JSX.Element {
                   <div className="file-list__name">{baseName(f.path)}</div>
                   <div className="file-list__meta">
                     {f.info
-                      ? `${f.info.format} · ${f.info.codec} · ${formatMB(f.info.size)}`
+                      ? `${f.info.hasVideo ? '视频' : '音频'} · ${f.info.format} · ${f.info.codec} · ${formatMB(f.info.size)}`
                       : f.error || '无法读取'}
                   </div>
                 </div>

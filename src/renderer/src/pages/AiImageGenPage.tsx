@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
+  estimateAiCost,
+  formatAiCostEstimate
+} from '../../../shared/ai-model-pricing'
+import {
   clampImageCount,
   pickImageSize,
   resolveImageModelParams
@@ -12,6 +16,7 @@ import { AiModelSelect } from '../components/AiModelSelect'
 import { ProgressBar } from '../components/ProgressBar'
 import { baseName } from '../utils/filePaths'
 import { AiComposerBox } from './ai/AiComposerBox'
+import { AiComposerChipSelect } from './ai/AiComposerChipSelect'
 import { AiConversationLayout } from './ai/AiConversationLayout'
 import { AiConversationMessages } from './ai/AiConversationMessages'
 import { AiHistoryPanel } from './ai/AiHistoryPanel'
@@ -199,14 +204,27 @@ export function AiImageGenPage(): React.JSX.Element {
 
   const messages = conversation?.messages || []
   const sizeLabel = params.sizes.find((s) => s.id === size)?.label || size
-  const paramsSummary = [
-    sizeLabel,
-    `×${clampImageCount(n, params)}`,
-    transparentBackground ? '透明背景' : null,
-    pendingRefs.length || referenceImagePaths.length ? '含参考图' : null
-  ]
-    .filter(Boolean)
-    .join(' · ')
+  const nLocked = params.n.min === params.n.max
+  const nOptions = Array.from(
+    { length: params.n.max - params.n.min + 1 },
+    (_, i) => {
+      const v = params.n.min + i
+      return { id: String(v), label: `×${v}` }
+    }
+  )
+  const moreDot =
+    Boolean(negativePrompt.trim()) ||
+    Boolean(seed.trim()) ||
+    transparentBackground ||
+    pendingRefs.length > 0 ||
+    referenceImagePaths.length > 0
+  const costEstimate = useMemo(() => {
+    const amount = estimateAiCost(selectedOption?.pricing, {
+      images: clampImageCount(n, params),
+      quality
+    })
+    return formatAiCostEstimate(amount, selectedOption?.pricing)
+  }, [selectedOption?.pricing, n, params, quality])
 
   return (
     <AiConversationLayout
@@ -240,9 +258,55 @@ export function AiImageGenPage(): React.JSX.Element {
               onChange={setSelectedModelId}
             />
           }
-          paramsSummary={paramsSummary || '参数'}
+          barChips={
+            <>
+              <AiComposerChipSelect
+                id="ai-img-size-chip"
+                label={sizeLabel}
+                title="尺寸 / 分辨率"
+                value={size}
+                options={params.sizes.map((s) => ({ id: s.id, label: s.label }))}
+                disabled={busy}
+                onChange={setSize}
+              />
+              <AiComposerChipSelect
+                id="ai-img-n-chip"
+                label={`×${clampImageCount(n, params)}`}
+                title="张数"
+                value={String(clampImageCount(n, params))}
+                options={nOptions}
+                disabled={busy || nLocked}
+                onChange={(id) => setN(clampImageCount(Number(id) || params.n.default, params))}
+              />
+              {params.qualities?.length ? (
+                <AiComposerChipSelect
+                  id="ai-img-quality-chip"
+                  label={params.qualities.find((q) => q.id === quality)?.label || quality}
+                  title="画质"
+                  value={quality}
+                  options={params.qualities.map((q) => ({ id: q.id, label: q.label }))}
+                  disabled={busy}
+                  onChange={setQuality}
+                />
+              ) : null}
+              {params.styles?.length ? (
+                <AiComposerChipSelect
+                  id="ai-img-style-chip"
+                  label={params.styles.find((s) => s.id === style)?.label || style || '风格'}
+                  title="风格"
+                  value={style}
+                  options={params.styles.map((s) => ({ id: s.id, label: s.label }))}
+                  disabled={busy}
+                  onChange={setStyle}
+                />
+              ) : null}
+            </>
+          }
+          moreDot={moreDot}
           paramsOpen={paramsOpen}
           onParamsOpenChange={setParamsOpen}
+          costEstimate={costEstimate}
+          costEstimateTitle={selectedOption?.pricing?.note}
           paramsPanel={
             <>
               <AiModelInfoCard
@@ -254,16 +318,8 @@ export function AiImageGenPage(): React.JSX.Element {
                 busy={busy}
                 negativePrompt={negativePrompt}
                 onNegativePromptChange={setNegativePrompt}
-                size={size}
-                onSizeChange={setSize}
-                n={n}
-                onNChange={setN}
                 seed={seed}
                 onSeedChange={setSeed}
-                quality={quality}
-                onQualityChange={setQuality}
-                style={style}
-                onStyleChange={setStyle}
                 referenceImagePaths={referenceImagePaths}
                 onReferenceImagePathsChange={setReferenceImagePaths}
                 refMode={refMode}

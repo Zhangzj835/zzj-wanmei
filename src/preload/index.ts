@@ -11,6 +11,7 @@ import type {
   AiConversationTurnResult,
   AiDewatermarkRequest,
   AiDewatermarkResult,
+  LamaModelStatus,
   AiImageGenerateRequest,
   AiImageGenerateResult,
   AiJob,
@@ -72,6 +73,8 @@ import type {
 
 export interface WanmeiAPI {
   openVideosDialog: () => Promise<string[]>
+  /** 格式转换：视频 + M4A */
+  openConvertInputsDialog: () => Promise<string[]>
   openVideoDialog: () => Promise<string | null>
   openImagesDialog: () => Promise<string[]>
   openImageDialog: () => Promise<string | null>
@@ -83,7 +86,10 @@ export interface WanmeiAPI {
   exportFile: (sourcePath: string, defaultName?: string) => Promise<string | null>
   /** 读取本地文本文件（历史脚本预览等） */
   readTextFile: (fullPath: string) => Promise<string>
-  probeVideo: (inputPath: string) => Promise<VideoInfo>
+  probeVideo: (
+    inputPath: string,
+    options?: { allowAudioOnly?: boolean }
+  ) => Promise<VideoInfo>
   probeImage: (inputPath: string) => Promise<ImageInfo>
   probeAudio: (inputPath: string) => Promise<AudioInfo>
   hasRubberband: () => Promise<boolean>
@@ -443,6 +449,11 @@ export interface WanmeiAPI {
   aiSendConversationTurn: (req: AiConversationTurnRequest) => Promise<AiConversationTurnResult>
   aiDefaultDewatermarkPath: (inputPath: string, outputDir?: string) => Promise<string>
   aiRemoveWatermark: (req: AiDewatermarkRequest) => Promise<AiDewatermarkResult>
+  aiLamaModelStatus: () => Promise<LamaModelStatus>
+  aiDownloadLamaModel: (force?: boolean) => Promise<LamaModelStatus>
+  onAiLamaModelDownloadProgress: (
+    callback: (p: { percent: number; message: string }) => void
+  ) => () => void
   onAiJobProgress: (callback: (job: AiJob) => void) => () => void
   workflowList: () => Promise<WfGraphSummary[]>
   workflowGet: (id: string) => Promise<WfGraph | null>
@@ -463,6 +474,7 @@ export interface WanmeiAPI {
 
 const api: WanmeiAPI = {
   openVideosDialog: () => ipcRenderer.invoke('dialog:openVideos'),
+  openConvertInputsDialog: () => ipcRenderer.invoke('dialog:openConvertInputs'),
   openVideoDialog: () => ipcRenderer.invoke('dialog:openVideo'),
   openImagesDialog: () => ipcRenderer.invoke('dialog:openImages'),
   openImageDialog: () => ipcRenderer.invoke('dialog:openImage'),
@@ -473,7 +485,7 @@ const api: WanmeiAPI = {
   exportFile: (sourcePath, defaultName) =>
     ipcRenderer.invoke('dialog:exportFile', sourcePath, defaultName),
   readTextFile: (fullPath) => ipcRenderer.invoke('fs:readTextFile', fullPath),
-  probeVideo: (inputPath) => ipcRenderer.invoke('video:probe', inputPath),
+  probeVideo: (inputPath, options) => ipcRenderer.invoke('video:probe', inputPath, options),
   probeImage: (inputPath) => ipcRenderer.invoke('image:probe', inputPath),
   probeAudio: (inputPath) => ipcRenderer.invoke('audio:probe', inputPath),
   hasRubberband: () => ipcRenderer.invoke('audio:hasRubberband'),
@@ -632,6 +644,18 @@ const api: WanmeiAPI = {
   aiDefaultDewatermarkPath: (inputPath, outputDir) =>
     ipcRenderer.invoke('ai:defaultDewatermarkPath', inputPath, outputDir),
   aiRemoveWatermark: (req) => ipcRenderer.invoke('ai:removeWatermark', req),
+  aiLamaModelStatus: () => ipcRenderer.invoke('ai:lamaModelStatus'),
+  aiDownloadLamaModel: (force) => ipcRenderer.invoke('ai:downloadLamaModel', force),
+  onAiLamaModelDownloadProgress: (callback) => {
+    const listener = (
+      _event: IpcRendererEvent,
+      p: { percent: number; message: string }
+    ): void => {
+      callback(p)
+    }
+    ipcRenderer.on('ai:lamaModelDownloadProgress', listener)
+    return () => ipcRenderer.removeListener('ai:lamaModelDownloadProgress', listener)
+  },
   onAiJobProgress: (callback) => {
     const listener = (_event: IpcRendererEvent, job: AiJob): void => {
       callback(job)

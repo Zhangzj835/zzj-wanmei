@@ -1,9 +1,15 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import {
+  estimateAiCost,
+  estimateTokensFromText,
+  formatAiCostEstimate
+} from '../../../shared/ai-model-pricing'
+import type { AiScriptTemplate } from '../../../shared/types'
 import { AiModelSelect } from '../components/AiModelSelect'
 import { ProgressBar } from '../components/ProgressBar'
-import type { AiScriptTemplate } from '../../../shared/types'
 import { AiComposerBox } from './ai/AiComposerBox'
+import { AiComposerChipSelect } from './ai/AiComposerChipSelect'
 import { AiConversationLayout } from './ai/AiConversationLayout'
 import { AiConversationMessages } from './ai/AiConversationMessages'
 import { AiHistoryPanel } from './ai/AiHistoryPanel'
@@ -21,8 +27,15 @@ const TEMPLATE_LABEL: Record<AiScriptTemplate, string> = {
 
 export function AiScriptPage(): React.JSX.Element {
   const navigate = useNavigate()
-  const { availableModels, selectedModelId, setSelectedModelId, providerId, model, hasAnyKey } =
-    useAiModels('chat')
+  const {
+    availableModels,
+    selectedModelId,
+    setSelectedModelId,
+    selectedOption,
+    providerId,
+    model,
+    hasAnyKey
+  } = useAiModels('chat')
   const {
     summaries,
     activeId,
@@ -115,7 +128,18 @@ export function AiScriptPage(): React.JSX.Element {
   }
 
   const messages = conversation?.messages || []
-  const paramsSummary = `${TEMPLATE_LABEL[template]} · ${durationSec}s${style.trim() ? ` · ${style.trim()}` : ''}`
+  const SCRIPT_DURATION_OPTIONS = [15, 30, 45, 60, 90, 120, 180, 300, 600]
+  const durationOptions = Array.from(
+    new Set([...SCRIPT_DURATION_OPTIONS, durationSec].filter((n) => n >= 15 && n <= 600))
+  )
+    .sort((a, b) => a - b)
+    .map((sec) => ({ id: String(sec), label: `${sec}s` }))
+  const costEstimate = useMemo(() => {
+    const amount = estimateAiCost(selectedOption?.pricing, {
+      tokens: estimateTokensFromText(input || '选题')
+    })
+    return formatAiCostEstimate(amount, selectedOption?.pricing)
+  }, [selectedOption?.pricing, input])
 
   return (
     <AiConversationLayout
@@ -149,50 +173,47 @@ export function AiScriptPage(): React.JSX.Element {
               onChange={setSelectedModelId}
             />
           }
-          paramsSummary={paramsSummary}
+          barChips={
+            <>
+              <AiComposerChipSelect
+                id="ai-script-tpl-chip"
+                label={TEMPLATE_LABEL[template]}
+                title="模板"
+                value={template}
+                options={(Object.keys(TEMPLATE_LABEL) as AiScriptTemplate[]).map((id) => ({
+                  id,
+                  label: TEMPLATE_LABEL[id]
+                }))}
+                disabled={busy}
+                onChange={(id) => setTemplate(id as AiScriptTemplate)}
+              />
+              <AiComposerChipSelect
+                id="ai-script-dur-chip"
+                label={`${durationSec}s`}
+                title="目标时长"
+                value={String(durationSec)}
+                options={durationOptions}
+                disabled={busy}
+                onChange={(id) => setDurationSec(Number(id) || 60)}
+              />
+            </>
+          }
+          moreDot={Boolean(style.trim())}
           paramsOpen={paramsOpen}
           onParamsOpenChange={setParamsOpen}
+          costEstimate={costEstimate}
+          costEstimateTitle={selectedOption?.pricing?.note}
           paramsPanel={
-            <>
-              <div className="field__row">
-                <div className="field">
-                  <label htmlFor="ai-script-tpl">模板</label>
-                  <select
-                    id="ai-script-tpl"
-                    value={template}
-                    onChange={(e) => setTemplate(e.target.value as AiScriptTemplate)}
-                    disabled={busy}
-                  >
-                    <option value="outline">大纲</option>
-                    <option value="shotlist">分镜表</option>
-                    <option value="voiceover">口播稿</option>
-                    <option value="full">全案</option>
-                  </select>
-                </div>
-                <div className="field">
-                  <label htmlFor="ai-script-dur">目标时长（秒）</label>
-                  <input
-                    id="ai-script-dur"
-                    type="number"
-                    min={15}
-                    max={600}
-                    value={durationSec}
-                    onChange={(e) => setDurationSec(Number(e.target.value) || 60)}
-                    disabled={busy}
-                  />
-                </div>
-              </div>
-              <div className="field">
-                <label htmlFor="ai-script-style">风格（可选）</label>
-                <input
-                  id="ai-script-style"
-                  value={style}
-                  onChange={(e) => setStyle(e.target.value)}
-                  placeholder="轻松口语 / 专业科普…"
-                  disabled={busy}
-                />
-              </div>
-            </>
+            <div className="field">
+              <label htmlFor="ai-script-style">风格（可选）</label>
+              <input
+                id="ai-script-style"
+                value={style}
+                onChange={(e) => setStyle(e.target.value)}
+                placeholder="轻松口语 / 专业科普…"
+                disabled={busy}
+              />
+            </div>
           }
           trailingActions={
             <>

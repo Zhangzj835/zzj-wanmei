@@ -1,4 +1,4 @@
-import { ipcMain } from 'electron'
+import { BrowserWindow, ipcMain } from 'electron'
 import type {
   AiAudioGenerateRequest,
   AiConversationCreateRequest,
@@ -32,6 +32,7 @@ import { generateImages } from './generate-image'
 import { generateAudio } from './generate-audio'
 import { generateVideo } from './generate-video'
 import { defaultDewatermarkOutputPath, removeWatermark } from './dewatermark'
+import { downloadLamaModel, getLamaModelStatus } from './lama-model'
 
 export function registerAiIpc(): void {
   ipcMain.handle('ai:listProviders', () => listProviderStatuses())
@@ -86,4 +87,20 @@ export function registerAiIpc(): void {
   ipcMain.handle('ai:removeWatermark', (event, req: AiDewatermarkRequest) =>
     removeWatermark(event, req)
   )
+  ipcMain.handle('ai:lamaModelStatus', () => getLamaModelStatus())
+  ipcMain.handle('ai:downloadLamaModel', async (event, force?: boolean) => {
+    const win = BrowserWindow.fromWebContents(event.sender)
+    try {
+      return await downloadLamaModel(
+        (percent, message) => {
+          win?.webContents.send('ai:lamaModelDownloadProgress', { percent, message })
+        },
+        undefined,
+        { force: Boolean(force) }
+      )
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err)
+      throw new Error(message)
+    }
+  })
 }

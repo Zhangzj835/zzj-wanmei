@@ -15,15 +15,21 @@ import {
   videoTools,
   workflowTools
 } from '../nav/tools'
+import { ShellIcon, type ShellIconName } from './shellIcons'
 import './AppShell.css'
 
-const moduleTabs: Array<{ id: 'overview' | ToolModule; label: string; to: string }> = [
-  { id: 'overview', label: '总览', to: '/' },
-  { id: 'video', label: '视频', to: moduleDefaults.video },
-  { id: 'image', label: '图片', to: moduleDefaults.image },
-  { id: 'audio', label: '音频', to: moduleDefaults.audio },
-  { id: 'copy', label: '文案', to: moduleDefaults.copy },
-  { id: 'workflow', label: '工作流', to: moduleDefaults.workflow }
+const moduleTabs: Array<{
+  id: 'overview' | ToolModule
+  label: string
+  to: string
+  icon: ShellIconName
+}> = [
+  { id: 'overview', label: '总览', to: '/', icon: 'overview' },
+  { id: 'video', label: '视频', to: moduleDefaults.video, icon: 'video' },
+  { id: 'image', label: '图片', to: moduleDefaults.image, icon: 'image' },
+  { id: 'audio', label: '音频', to: moduleDefaults.audio, icon: 'audio' },
+  { id: 'copy', label: '文案', to: moduleDefaults.copy, icon: 'copy' },
+  { id: 'workflow', label: '工作流', to: moduleDefaults.workflow, icon: 'workflow' }
 ]
 
 const sidebarByModule: Record<ToolModule, ToolItem[]> = {
@@ -32,6 +38,12 @@ const sidebarByModule: Record<ToolModule, ToolItem[]> = {
   audio: audioTools,
   copy: copyTools,
   workflow: workflowTools
+}
+
+function accountInitial(name: string): string {
+  const trimmed = name.trim()
+  if (!trimmed) return '访'
+  return trimmed.charAt(0).toUpperCase()
 }
 
 export function AppShell(): React.JSX.Element {
@@ -48,6 +60,7 @@ export function AppShell(): React.JSX.Element {
     return groupToolsBySection(sidebarItems, activeModule)
   }, [activeModule, sidebarItems])
   const showSidebar = sidebarItems.length > 0
+  const displayName = session?.displayName ?? '访客'
 
   useEffect(() => {
     if (!window.wanmeiAPI?.getSession) return
@@ -64,7 +77,9 @@ export function AppShell(): React.JSX.Element {
       ) : null}
       <header className="shell__top">
         <Link to="/" className="shell__brand" aria-label="万媒总览">
-          <img className="shell__logo" src={wanmeiLogo} alt="" width={40} height={40} />
+          <span className="shell__logo-wrap">
+            <img className="shell__logo" src={wanmeiLogo} alt="" width={40} height={40} />
+          </span>
           <div>
             <div className="shell__title">万媒</div>
             <div className="shell__subtitle">多媒体工具台</div>
@@ -82,18 +97,33 @@ export function AppShell(): React.JSX.Element {
                 className={`shell__tab${isActive ? ' shell__tab--active' : ''}`}
                 aria-current={isActive ? 'page' : undefined}
               >
-                {tab.label}
+                <ShellIcon name={tab.icon} className="shell__tab-icon" />
+                <span>{tab.label}</span>
               </Link>
             )
           })}
         </nav>
 
         <div className="shell__account">
-          <Link to="/settings" className="shell__settings-link" title="本地设置与任务历史">
-            设置
+          <Link
+            to="/settings"
+            className="shell__icon-btn"
+            title="本地设置与任务历史"
+            aria-label="设置"
+          >
+            <ShellIcon name="settings" />
           </Link>
-          <div className="shell__account-name">{session?.displayName ?? '访客'}</div>
-          <Link to="/settings" className="shell__account-btn" title="在设置中配置 Key 或登录账号代理">
+          <div className="shell__user-pill" title={displayName}>
+            <span className="shell__user-avatar" aria-hidden>
+              {accountInitial(displayName)}
+            </span>
+            <span className="shell__account-name">{displayName}</span>
+          </div>
+          <Link
+            to="/settings"
+            className="shell__account-btn"
+            title="在设置中配置 Key 或登录账号代理"
+          >
             账户 / AI Key
           </Link>
         </div>
@@ -114,7 +144,8 @@ export function AppShell(): React.JSX.Element {
                         `shell__link${isActive ? ' shell__link--active' : ''}`
                       }
                     >
-                      {item.label}
+                      <ShellIcon name={item.icon} className="shell__link-icon" />
+                      <span>{item.label}</span>
                     </NavLink>
                   ))}
                 </div>

@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
+  estimateAiCost,
+  formatAiCostEstimate
+} from '../../../shared/ai-model-pricing'
+import {
+  AI_VIDEO_INPUT_MODE_LABELS,
   clampVideoDurationSec,
   resolveVideoModelParams
 } from '../../../shared/ai-video-params'
@@ -13,6 +18,7 @@ import { AiModelSelect } from '../components/AiModelSelect'
 import { ProgressBar } from '../components/ProgressBar'
 import { baseName } from '../utils/filePaths'
 import { AiComposerBox } from './ai/AiComposerBox'
+import { AiComposerChipSelect } from './ai/AiComposerChipSelect'
 import { AiConversationLayout } from './ai/AiConversationLayout'
 import { AiConversationMessages } from './ai/AiConversationMessages'
 import { AiHistoryPanel } from './ai/AiHistoryPanel'
@@ -245,22 +251,42 @@ export function AiVideoGenPage(): React.JSX.Element {
   }
 
   const messages = conversation?.messages || []
-  const modeLabel =
-    inputMode === 'text'
-      ? '文生'
-      : inputMode === 'first_frame'
-        ? '首帧'
-        : inputMode === 'first_last_frame'
-          ? '首尾帧'
-          : '全模态'
-  const paramsSummary = [
-    modeLabel,
-    `${clampVideoDurationSec(durationSec, params)}s`,
-    aspectRatio,
-    params.resolutions?.length ? resolution : null
+  const lockAdaptive =
+    inputMode === 'omni' && (omniTaskType === 'edit' || omniTaskType === 'extend')
+  const lockDurationAuto = inputMode === 'omni' && omniTaskType === 'edit'
+  const hideAspect =
+    inputMode === 'first_frame' ||
+    inputMode === 'first_last_frame' ||
+    lockAdaptive ||
+    params.aspectRatios.length === 0
+  const durationValue = lockDurationAuto ? -1 : clampVideoDurationSec(durationSec, params)
+  const durationOptions = [
+    ...(params.durationSec.allowAuto ? [{ id: '-1', label: '智能时长' }] : []),
+    ...Array.from(
+      { length: params.durationSec.max - params.durationSec.min + 1 },
+      (_, i) => {
+        const sec = params.durationSec.min + i
+        return { id: String(sec), label: `${sec}s` }
+      }
+    )
   ]
-    .filter(Boolean)
-    .join(' · ')
+  const moreDot =
+    Boolean(imagePath) ||
+    Boolean(lastFramePath) ||
+    referenceImagePaths.length > 0 ||
+    Boolean(referenceVideoPath) ||
+    Boolean(referenceAudioPath) ||
+    pendingRefs.length > 0 ||
+    inputMode !== 'text'
+  const costEstimate = useMemo(() => {
+    const amount = estimateAiCost(selectedOption?.pricing, {
+      seconds: durationValue,
+      defaultSeconds: params.durationSec.default,
+      mode,
+      resolution
+    })
+    return formatAiCostEstimate(amount, selectedOption?.pricing)
+  }, [selectedOption?.pricing, durationValue, params.durationSec.default, mode, resolution])
 
   return (
     <AiConversationLayout
@@ -294,16 +320,84 @@ export function AiVideoGenPage(): React.JSX.Element {
               onChange={setSelectedModelId}
             />
           }
-          paramsSummary={paramsSummary}
+          barChips={
+            <>
+              {params.inputModes.length > 1 ? (
+                <AiComposerChipSelect
+                  id="ai-vid-mode-chip"
+                  label={AI_VIDEO_INPUT_MODE_LABELS[inputMode] || inputMode}
+                  title="输入模式"
+                  value={inputMode}
+                  options={params.inputModes.map((m) => ({
+                    id: m,
+                    label: AI_VIDEO_INPUT_MODE_LABELS[m]
+                  }))}
+                  disabled={busy}
+                  onChange={(id) => setInputMode(id as AiVideoInputMode)}
+                />
+              ) : null}
+              <AiComposerChipSelect
+                id="ai-vid-dur-chip"
+                label={durationValue === -1 ? '智能时长' : `${durationValue}s`}
+                title="时长"
+                value={String(durationValue)}
+                options={durationOptions}
+                disabled={busy || lockDurationAuto}
+                onChange={(id) => setDurationSec(Number(id))}
+              />
+              {!hideAspect ? (
+                <AiComposerChipSelect
+                  id="ai-vid-ratio-chip"
+                  label={aspectRatio === 'adaptive' ? '自适应' : aspectRatio}
+                  title="比例"
+                  value={aspectRatio}
+                  options={params.aspectRatios.map((r) => ({
+                    id: r,
+                    label: r === 'adaptive' ? '自适应' : r
+                  }))}
+                  disabled={busy}
+                  onChange={setAspectRatio}
+                />
+              ) : lockAdaptive ? (
+                <span className="ai-composer__param-chip" title="比例固定 adaptive">
+                  <span className="ai-composer__param-chip-text">自适应</span>
+                </span>
+              ) : null}
+              {params.resolutions?.length ? (
+                <AiComposerChipSelect
+                  id="ai-vid-res-chip"
+                  label={resolution}
+                  title="分辨率"
+                  value={resolution}
+                  options={params.resolutions.map((r) => ({ id: r, label: r }))}
+                  disabled={busy}
+                  onChange={setResolution}
+                />
+              ) : null}
+              {params.modes?.length ? (
+                <AiComposerChipSelect
+                  id="ai-vid-quality-chip"
+                  label={params.modes.find((m) => m.id === mode)?.label || mode}
+                  title="清晰度"
+                  value={mode}
+                  options={params.modes.map((m) => ({ id: m.id, label: m.label }))}
+                  disabled={busy}
+                  onChange={setMode}
+                />
+              ) : null}
+            </>
+          }
+          moreDot={moreDot}
           paramsOpen={paramsOpen}
           onParamsOpenChange={setParamsOpen}
+          costEstimate={costEstimate}
+          costEstimateTitle={selectedOption?.pricing?.note}
           paramsPanel={
             <>
               <AiVideoParamFields
                 params={params}
                 busy={busy}
                 inputMode={inputMode}
-                onInputModeChange={setInputMode}
                 imagePath={imagePath}
                 onImagePathChange={setImagePath}
                 lastFramePath={lastFramePath}
@@ -316,14 +410,6 @@ export function AiVideoGenPage(): React.JSX.Element {
                 onReferenceAudioPathChange={setReferenceAudioPath}
                 omniTaskType={omniTaskType}
                 onOmniTaskTypeChange={setOmniTaskType}
-                durationSec={durationSec}
-                onDurationSecChange={setDurationSec}
-                aspectRatio={aspectRatio}
-                onAspectRatioChange={setAspectRatio}
-                resolution={resolution}
-                onResolutionChange={setResolution}
-                mode={mode}
-                onModeChange={setMode}
               />
               <div className="field">
                 <label>输出目录</label>
