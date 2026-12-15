@@ -42,6 +42,9 @@ import { AiImageGenPage } from './pages/AiImageGenPage'
 import { AiAudioGenPage } from './pages/AiAudioGenPage'
 import { AiVideoGenPage } from './pages/AiVideoGenPage'
 import { AiDewatermarkPage } from './pages/AiDewatermarkPage'
+import { WorkflowListPage } from './pages/workflow/WorkflowListPage'
+import { WorkflowCanvasPage } from './pages/workflow/WorkflowCanvasPage'
+import { WorkflowRunsPage } from './pages/workflow/WorkflowRunsPage'
 
 export default function App(): React.JSX.Element {
   return (
@@ -89,11 +92,17 @@ export default function App(): React.JSX.Element {
         <Route path="audio/cover" element={<AudioCoverPage />} />
         <Route path="audio/record" element={<AudioRecordPage />} />
         <Route path="ai" element={<Navigate to="/ai/script" replace />} />
-        <Route path="ai/script" element={<AiScriptPage />} />
+        <Route path="ai/script/image" element={<AiScriptPage kind="image" />} />
+        <Route path="ai/script/audio" element={<AiScriptPage kind="audio" />} />
+        <Route path="ai/script" element={<AiScriptPage kind="video" />} />
+        <Route path="ai/chat" element={<AiScriptPage kind="chat" />} />
         <Route path="ai/image" element={<AiImageGenPage />} />
         <Route path="ai/audio" element={<AiAudioGenPage />} />
         <Route path="ai/video" element={<AiVideoGenPage />} />
         <Route path="ai/dewatermark" element={<AiDewatermarkPage />} />
+        <Route path="workflow" element={<WorkflowListPage />} />
+        <Route path="workflow/runs" element={<WorkflowRunsPage />} />
+        <Route path="workflow/:id" element={<WorkflowCanvasPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

@@ -4,11 +4,13 @@ import type {
   AiChatRequest,
   AiChatResult,
   AiImageGenerateRequest,
+  AiImageModelParams,
   AiVideoGenerateRequest,
   AiVideoInputMode,
   AiVideoModelParams,
   AiVideoOmniTaskType
 } from '../../../../shared/types'
+import { resolveReferenceImagePaths } from '../../../../shared/ai-image-params'
 import { clampVideoDurationSec } from '../../../../shared/ai-video-params'
 import { authHeaders, fetchBinary, fetchJson } from '../http'
 import type { AiBinaryResult, AiCatalogModel, AiJobHandle, AiProvider, AiRequestContext } from '../types'
@@ -65,10 +67,88 @@ const CHAT_MODELS = [
   { id: 'doubao-seed-2-1-pro-260915', label: '豆包 Seed 2.1 Pro' }
 ] as const
 
-const IMAGE_MODELS = [
-  { id: 'doubao-seedream-5-5-261028', label: 'Seedream 5.5' },
-  { id: 'doubao-seedream-4-0-260415', label: 'Seedream 4.0' }
-] as const
+const SEEDREAM_55_SIZES = [
+  { id: '1K', label: '1K（档位）' },
+  { id: '1.5K', label: '1.5K（档位）' },
+  { id: '2K', label: '2K（档位，推荐）' },
+  { id: '2048x2048', label: '2048×2048（1:1）' },
+  { id: '2560x1440', label: '2560×1440（16:9）' },
+  { id: '1440x2560', label: '1440×2560（9:16）' },
+  { id: '2880x1440', label: '2880×1440（2:1）' },
+  { id: '2304x1728', label: '2304×1728（4:3）' },
+  { id: '1728x2304', label: '1728×2304（3:4）' }
+]
+
+const SEEDREAM_40_SIZES = [
+  { id: '1K', label: '1K（档位）' },
+  { id: '2K', label: '2K（档位，推荐）' },
+  { id: '4K', label: '4K（档位）' },
+  { id: '2048x2048', label: '2048×2048（1:1）' },
+  { id: '2560x1440', label: '2560×1440（16:9）' },
+  { id: '1440x2560', label: '1440×2560（9:16）' },
+  { id: '3840x2160', label: '3840×2160（16:9 4K）' },
+  { id: '2160x3840', label: '2160×3840（9:16 4K）' }
+]
+
+function seedreamImageParams(opts: {
+  sizes: AiImageModelParams['sizes']
+  defaultSize: string
+  maxN: number
+  maxReferenceImages: number
+  transparentBackground?: boolean
+}): AiImageModelParams {
+  return {
+    sizes: opts.sizes,
+    defaultSize: opts.defaultSize,
+    n: { min: 1, max: opts.maxN, default: 1 },
+    negativePrompt: true,
+    seed: true,
+    maxReferenceImages: opts.maxReferenceImages,
+    transparentBackground: opts.transparentBackground,
+    sizeField: 'size'
+  }
+}
+
+const IMAGE_MODELS: AiCatalogModel[] = [
+  {
+    id: 'doubao-seedream-5-5-261028',
+    label: 'Seedream 5.5',
+    description:
+      '火山方舟最新文生图 / 图生图模型。支持多参考图融合与原生透明背景，分辨率档位为 1K / 1.5K / 2K；单次输出一张图。',
+    features: [
+      '文生图 / 单图生图 / 多参考图（最多 10 张）',
+      '分辨率：1K、1.5K、2K 或自定义像素',
+      '原生 RGBA 透明背景',
+      '负面提示词、随机种子',
+      '暂不支持组图（n=1）'
+    ],
+    params: seedreamImageParams({
+      sizes: SEEDREAM_55_SIZES,
+      defaultSize: '2K',
+      maxN: 1,
+      maxReferenceImages: 10,
+      transparentBackground: true
+    })
+  },
+  {
+    id: 'doubao-seedream-4-0-260415',
+    label: 'Seedream 4.0',
+    description:
+      'Seedream 4.0 支持更高 4K 档位与组图（关联多图）输出，适合需要一批风格一致画面的创作。',
+    features: [
+      '文生图 / 参考图生图（最多 14 张）',
+      '分辨率：1K、2K、4K 或自定义像素',
+      '组图输出（最多 4 张关联图）',
+      '负面提示词、随机种子'
+    ],
+    params: seedreamImageParams({
+      sizes: SEEDREAM_40_SIZES,
+      defaultSize: '2K',
+      maxN: 4,
+      maxReferenceImages: 14
+    })
+  }
+]
 
 const VIDEO_MODELS: AiCatalogModel[] = [
   {
@@ -180,22 +260,43 @@ export const volcengineProvider: AiProvider = {
     req: AiImageGenerateRequest,
     ctx: AiRequestContext
   ): Promise<{ images: AiBinaryResult[] }> {
+    const catalog = IMAGE_MODELS.find((m) => m.id === req.model)
+    const imageParams = catalog?.params as AiImageModelParams | undefined
+    const maxRefs = imageParams?.maxReferenceImages ?? 0
+    const maxN = imageParams?.n.max ?? 1
+    const n = Math.min(Math.max(req.n ?? 1, 1), maxN)
+    const refs = resolveReferenceImagePaths(req, maxRefs)
+
     const body: Record<string, unknown> = {
       model: req.model,
       prompt: req.prompt,
-      n: req.n ?? 1,
-      size: mapImageSize(req.size),
+      size: mapImageSize(req.size || imageParams?.defaultSize),
       response_format: 'b64_json',
       watermark: false
     }
+
+    // Seedream 5.5 不支持组图；4.0 用 sequential 生成关联多图
+    if (isSeedream40(req.model) && n > 1) {
+      body.sequential_image_generation = 'auto'
+      body.sequential_image_generation_options = { max_images: n }
+    } else {
+      body.n = 1
+    }
+
     if (req.negativePrompt) {
       body.negative_prompt = req.negativePrompt
     }
     if (req.seed != null) {
       body.seed = req.seed
     }
-    if (req.referenceImagePath) {
-      body.image = fileToDataUrl(req.referenceImagePath)
+    if (refs.length === 1) {
+      body.image = fileToDataUrl(refs[0])
+    } else if (refs.length > 1) {
+      body.image = refs.map((p) => fileToDataUrl(p))
+    }
+    if (imageParams?.transparentBackground && req.background === 'transparent') {
+      body.background = 'transparent'
+      body.output_format = 'png'
     }
 
     const data = await fetchJson<{
@@ -233,7 +334,7 @@ export const volcengineProvider: AiProvider = {
 
   async generateVideo(req: AiVideoGenerateRequest, ctx: AiRequestContext): Promise<AiJobHandle> {
     const catalog = VIDEO_MODELS.find((m) => m.id === req.model)
-    const params = catalog?.params
+    const params = catalog?.params as AiVideoModelParams | undefined
     const inputMode = resolveInputMode(req, params)
     const content: Array<Record<string, unknown>> = [
       {
@@ -423,15 +524,20 @@ function isSeedance25(model?: string): boolean {
   return id.includes('seedance-2-5') || id.includes('seedance-2.5')
 }
 
-/** UI 常用 1024x1024 → 方舟接受的 2K / 像素串 */
+/** UI 常用尺寸 → 方舟接受的 1K/1.5K/2K/4K 或像素串 */
 export function mapImageSize(size?: string): string {
   const raw = (size || '2K').trim()
   const lower = raw.toLowerCase()
-  if (lower === '1024x1024' || lower === '1024*1024' || lower === '1k') return '2K'
-  if (lower === '1792x1024' || lower === '1024x1792') return raw.replace('*', 'x')
+  if (lower === '1024x1024' || lower === '1024*1024') return '2K'
+  if (lower === '1.5k') return '1.5K'
+  if (lower === '1k' || lower === '2k' || lower === '4k') return lower.toUpperCase()
   if (/^\d+x\d+$/i.test(raw) || /^\d+\*\d+$/.test(raw)) return raw.replace('*', 'x')
-  if (/^(1k|2k|4k)$/i.test(raw)) return raw.toUpperCase()
   return raw
+}
+
+function isSeedream40(model?: string): boolean {
+  const id = (model || '').toLowerCase()
+  return id.includes('seedream-4-0') || id.includes('seedream-4.0')
 }
 
 /** Seedance 2.5 系列最长 30 秒，其余 15 秒 */

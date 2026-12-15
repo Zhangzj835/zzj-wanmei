@@ -23,15 +23,38 @@ export interface ResolvedRoute {
 }
 
 export function listProviderStatuses(): AiProviderStatus[] {
-  return listProviders()
+  const session = getSession()
+  const accountMode = resolveCredentialMode(session) === 'preferAccount'
+  const list: AiProviderStatus[] = listProviders()
     .filter((p) => p.id !== 'wanmei')
-    .map((p) => ({
-      id: p.id,
-      label: p.label,
-      capabilities: p.capabilities,
-      configured: hasProviderApiKey(p.id),
-      keyHint: getProviderKeyHint(p.id)
-    }))
+    .map((p) => {
+      if (p.id === 'local') {
+        return {
+          id: p.id,
+          label: p.label,
+          capabilities: p.capabilities,
+          configured: true,
+          keyHint: '本地 ONNX'
+        }
+      }
+      return {
+        id: p.id,
+        label: p.label,
+        capabilities: p.capabilities,
+        configured: hasProviderApiKey(p.id),
+        keyHint: getProviderKeyHint(p.id)
+      }
+    })
+  if (accountMode) {
+    list.unshift({
+      id: 'wanmei',
+      label: '万媒账号代理',
+      capabilities: getProvider('wanmei').capabilities,
+      configured: true,
+      keyHint: '账号代理'
+    })
+  }
+  return list
 }
 
 export function resolveCredentialMode(
@@ -51,6 +74,19 @@ export function resolveRoute(
   capability: AiCapability,
   signal?: AbortSignal
 ): ResolvedRoute {
+  // 本地 ONNX：始终直连，不受账号代理模式影响
+  if (providerId === 'local') {
+    const provider = getProvider('local')
+    if (!provider.capabilities.includes(capability)) {
+      throw new AiError(`${provider.label} 不支持 ${capability}`, 'UNSUPPORTED')
+    }
+    return {
+      provider,
+      via: 'userKey',
+      ctx: { apiKey: 'local', baseUrl: 'local://onnx', accessToken: null, signal }
+    }
+  }
+
   const session = getSession()
   const mode = resolveCredentialMode(session)
   const apiBaseUrl = getConfig().apiBaseUrl?.trim()
@@ -76,6 +112,7 @@ export function resolveRoute(
   if (!provider.capabilities.includes(capability)) {
     throw new AiError(`${provider.label} 不支持 ${capability}`, 'UNSUPPORTED')
   }
+
   const apiKey = getProviderApiKey(providerId)
   if (!apiKey) {
     throw new AiError(`请先在设置中配置 ${provider.label} 的 API Key`, 'NO_API_KEY')

@@ -7,7 +7,18 @@ import {
 } from './services/media-protocol'
 
 registerMediaSchemePrivileged()
-import { getConfig, getSession, login, logout, setApiBaseUrl } from './services/auth'
+import {
+  changePassword,
+  getConfig,
+  getMe,
+  getSession,
+  loadPersistedAuth,
+  login,
+  logout,
+  setApiBaseUrl,
+  updateProfile,
+  uploadAvatar
+} from './services/auth'
 import {
   changeResolution,
   computeTargetSize,
@@ -40,6 +51,7 @@ import { getUserSettings, setUserSettings } from './services/user-settings'
 import { addTaskHistory, clearTaskHistory, listTaskHistory } from './services/task-history'
 import { cancelBatchTask, runBatchTask } from './services/batch-runner'
 import { registerAiIpc } from './services/ai/register-ipc'
+import { registerWorkflowIpc } from './services/workflow/register-ipc'
 import { cancelAiJob } from './services/ai/ai-job-runner'
 import { detectGpuCapabilities } from './services/gpu'
 import { probeImage } from './services/image-probe'
@@ -116,10 +128,28 @@ import type {
   WatermarkPosition
 } from '../shared/types'
 
+const VIDEO_EXTENSIONS = ['mp4', 'mov', 'mkv', 'avi', 'webm', 'flv', 'm4v', 'wmv']
+
 const VIDEO_FILTERS = [
   {
     name: '视频',
-    extensions: ['mp4', 'mov', 'mkv', 'avi', 'webm', 'flv', 'm4v', 'wmv']
+    extensions: VIDEO_EXTENSIONS
+  }
+]
+
+/** 格式转换：视频 + M4A（纯音频封装为 MP4 等） */
+const CONVERT_INPUT_FILTERS = [
+  {
+    name: '视频与 M4A',
+    extensions: [...VIDEO_EXTENSIONS, 'm4a']
+  },
+  {
+    name: '视频',
+    extensions: VIDEO_EXTENSIONS
+  },
+  {
+    name: 'M4A 音频',
+    extensions: ['m4a']
   }
 ]
 
@@ -186,6 +216,16 @@ function registerIpc(): void {
       title: '选择视频文件（可多选）',
       properties: ['openFile', 'multiSelections'],
       filters: VIDEO_FILTERS
+    })
+    if (result.canceled || result.filePaths.length === 0) return []
+    return result.filePaths
+  })
+
+  ipcMain.handle('dialog:openConvertInputs', async () => {
+    const result = await dialog.showOpenDialog({
+      title: '选择要转换的文件（可多选）',
+      properties: ['openFile', 'multiSelections'],
+      filters: CONVERT_INPUT_FILTERS
     })
     if (result.canceled || result.filePaths.length === 0) return []
     return result.filePaths
@@ -289,9 +329,12 @@ function registerIpc(): void {
     return readFileSync(fullPath, 'utf8')
   })
 
-  ipcMain.handle('video:probe', async (_e, inputPath: string) => {
-    return probeVideo(inputPath)
-  })
+  ipcMain.handle(
+    'video:probe',
+    async (_e, inputPath: string, options?: { allowAudioOnly?: boolean }) => {
+      return probeVideo(inputPath, options)
+    }
+  )
 
   ipcMain.handle(
     'video:defaultResolutionPath',
@@ -1596,6 +1639,7 @@ function registerIpc(): void {
   })
 
   registerAiIpc()
+  registerWorkflowIpc()
 
   ipcMain.handle('auth:getSession', () => getSession())
   ipcMain.handle('auth:getConfig', () => getConfig())
@@ -1604,9 +1648,29 @@ function registerIpc(): void {
     login(username, password)
   )
   ipcMain.handle('auth:logout', () => logout())
+  ipcMain.handle('auth:getMe', () => getMe())
+  ipcMain.handle('auth:updateProfile', (_e, patch: { displayName?: string }) =>
+    updateProfile(patch)
+  )
+  ipcMain.handle('auth:changePassword', (_e, oldPassword: string, newPassword: string) =>
+    changePassword(oldPassword, newPassword)
+  )
+  ipcMain.handle('auth:uploadAvatar', async (_e) => {
+    const { dialog, BrowserWindow } = await import('electron')
+    const win = BrowserWindow.getFocusedWindow()
+    const opts = {
+      title: '选择头像',
+      filters: [{ name: '图片', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif'] }],
+      properties: ['openFile' as const]
+    }
+    const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
+    if (r.canceled || !r.filePaths[0]) return null
+    return uploadAvatar(r.filePaths[0])
+  })
 }
 
 app.whenReady().then(() => {
+  loadPersistedAuth()
   registerMediaProtocolHandler()
   setupApplicationMenu()
   registerIpc()

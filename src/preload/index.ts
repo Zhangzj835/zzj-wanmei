@@ -3,10 +3,22 @@ import type {
   AiAudioGenerateRequest,
   AiAudioGenerateResult,
   AiCapability,
+  AiConversation,
+  AiConversationCreateRequest,
+  AiConversationModule,
+  AiConversationSummary,
+  AiConversationTurnRequest,
+  AiConversationTurnResult,
   AiDewatermarkRequest,
   AiDewatermarkResult,
+  LamaModelStatus,
+  LocalImageCatalogStatus,
+  LocalImageModelId,
+  LocalImageModelStatus,
   AiImageGenerateRequest,
   AiImageGenerateResult,
+  AiTranslatePromptRequest,
+  AiTranslatePromptResult,
   AiJob,
   AiModelOption,
   AiPingResult,
@@ -25,6 +37,7 @@ import type {
   AudioMixTrack,
   AudioReplaceAlign,
   AudioVolumeMode,
+  AccountProfile,
   AuthSession,
   AppConfig,
   BatchResult,
@@ -51,9 +64,22 @@ import type {
   VideoWatermarkKind,
   WatermarkPosition
 } from '../shared/types'
+import type {
+  WfGraph,
+  WfGraphSummary,
+  WfHumanDecision,
+  WfNodeType,
+  WfRun,
+  WfRunSummary,
+  WfStartRunRequest,
+  WfTemplateInfo,
+  WfValidateResult
+} from '../shared/workflow-types'
 
 export interface WanmeiAPI {
   openVideosDialog: () => Promise<string[]>
+  /** 格式转换：视频 + M4A */
+  openConvertInputsDialog: () => Promise<string[]>
   openVideoDialog: () => Promise<string | null>
   openImagesDialog: () => Promise<string[]>
   openImageDialog: () => Promise<string | null>
@@ -65,7 +91,10 @@ export interface WanmeiAPI {
   exportFile: (sourcePath: string, defaultName?: string) => Promise<string | null>
   /** 读取本地文本文件（历史脚本预览等） */
   readTextFile: (fullPath: string) => Promise<string>
-  probeVideo: (inputPath: string) => Promise<VideoInfo>
+  probeVideo: (
+    inputPath: string,
+    options?: { allowAudioOnly?: boolean }
+  ) => Promise<VideoInfo>
   probeImage: (inputPath: string) => Promise<ImageInfo>
   probeAudio: (inputPath: string) => Promise<AudioInfo>
   hasRubberband: () => Promise<boolean>
@@ -398,6 +427,10 @@ export interface WanmeiAPI {
   setApiBaseUrl: (url: string) => Promise<AppConfig>
   login: (username: string, password: string) => Promise<AuthSession>
   logout: () => Promise<AuthSession>
+  getMe: () => Promise<AccountProfile>
+  updateProfile: (patch: { displayName?: string }) => Promise<AccountProfile>
+  changePassword: (oldPassword: string, newPassword: string) => Promise<void>
+  uploadAvatar: () => Promise<AccountProfile | null>
   aiListProviders: () => Promise<AiProviderStatus[]>
   aiListModels: (capability: AiCapability) => Promise<AiModelOption[]>
   aiSetApiKey: (
@@ -411,15 +444,51 @@ export interface WanmeiAPI {
   aiCancelJob: (jobId: string) => Promise<boolean>
   aiGenerateScript: (req: AiScriptGenerateRequest) => Promise<AiScriptGenerateResult>
   aiGenerateImages: (req: AiImageGenerateRequest) => Promise<AiImageGenerateResult>
+  aiTranslatePrompt: (req: AiTranslatePromptRequest) => Promise<AiTranslatePromptResult>
   aiGenerateAudio: (req: AiAudioGenerateRequest) => Promise<AiAudioGenerateResult>
   aiGenerateVideo: (req: AiVideoGenerateRequest) => Promise<AiVideoGenerateResult>
+  aiListConversations: (module?: AiConversationModule) => Promise<AiConversationSummary[]>
+  aiGetConversation: (id: string) => Promise<AiConversation | null>
+  aiCreateConversation: (req: AiConversationCreateRequest) => Promise<AiConversation>
+  aiRenameConversation: (id: string, title: string) => Promise<AiConversation | null>
+  aiDeleteConversation: (id: string) => Promise<boolean>
+  aiSendConversationTurn: (req: AiConversationTurnRequest) => Promise<AiConversationTurnResult>
   aiDefaultDewatermarkPath: (inputPath: string, outputDir?: string) => Promise<string>
   aiRemoveWatermark: (req: AiDewatermarkRequest) => Promise<AiDewatermarkResult>
+  aiLamaModelStatus: () => Promise<LamaModelStatus>
+  aiDownloadLamaModel: (force?: boolean) => Promise<LamaModelStatus>
+  onAiLamaModelDownloadProgress: (
+    callback: (p: { percent: number; message: string }) => void
+  ) => () => void
+  aiLocalImageModelStatus: () => Promise<LocalImageCatalogStatus>
+  aiDownloadLocalImageModel: (
+    modelId: LocalImageModelId,
+    force?: boolean
+  ) => Promise<LocalImageModelStatus>
+  onAiLocalImageModelDownloadProgress: (
+    callback: (p: { modelId: LocalImageModelId; percent: number; message: string }) => void
+  ) => () => void
   onAiJobProgress: (callback: (job: AiJob) => void) => () => void
+  workflowList: () => Promise<WfGraphSummary[]>
+  workflowGet: (id: string) => Promise<WfGraph | null>
+  workflowSave: (graph: WfGraph) => Promise<WfGraph>
+  workflowDelete: (id: string) => Promise<boolean>
+  workflowListTemplates: () => Promise<WfTemplateInfo[]>
+  workflowCreateFromTemplate: (templateId: string) => Promise<WfGraph>
+  workflowCreateBlank: (name?: string) => Promise<WfGraph>
+  workflowDefaultNodeData: (type: WfNodeType) => Promise<Record<string, unknown>>
+  workflowValidateGraph: (graph: WfGraph) => Promise<WfValidateResult>
+  workflowRun: (req: WfStartRunRequest) => Promise<WfRun>
+  workflowCancel: (runId: string) => Promise<boolean>
+  workflowGetRun: (runId: string) => Promise<WfRun | null>
+  workflowListRuns: (limit?: number) => Promise<WfRunSummary[]>
+  workflowHumanDecision: (runId: string, decision: WfHumanDecision) => Promise<boolean>
+  onWorkflowRunProgress: (callback: (run: WfRun) => void) => () => void
 }
 
 const api: WanmeiAPI = {
   openVideosDialog: () => ipcRenderer.invoke('dialog:openVideos'),
+  openConvertInputsDialog: () => ipcRenderer.invoke('dialog:openConvertInputs'),
   openVideoDialog: () => ipcRenderer.invoke('dialog:openVideo'),
   openImagesDialog: () => ipcRenderer.invoke('dialog:openImages'),
   openImageDialog: () => ipcRenderer.invoke('dialog:openImage'),
@@ -430,7 +499,7 @@ const api: WanmeiAPI = {
   exportFile: (sourcePath, defaultName) =>
     ipcRenderer.invoke('dialog:exportFile', sourcePath, defaultName),
   readTextFile: (fullPath) => ipcRenderer.invoke('fs:readTextFile', fullPath),
-  probeVideo: (inputPath) => ipcRenderer.invoke('video:probe', inputPath),
+  probeVideo: (inputPath, options) => ipcRenderer.invoke('video:probe', inputPath, options),
   probeImage: (inputPath) => ipcRenderer.invoke('image:probe', inputPath),
   probeAudio: (inputPath) => ipcRenderer.invoke('audio:probe', inputPath),
   hasRubberband: () => ipcRenderer.invoke('audio:hasRubberband'),
@@ -563,6 +632,11 @@ const api: WanmeiAPI = {
   setApiBaseUrl: (url) => ipcRenderer.invoke('auth:setApiBaseUrl', url),
   login: (username, password) => ipcRenderer.invoke('auth:login', username, password),
   logout: () => ipcRenderer.invoke('auth:logout'),
+  getMe: () => ipcRenderer.invoke('auth:getMe'),
+  updateProfile: (patch) => ipcRenderer.invoke('auth:updateProfile', patch),
+  changePassword: (oldPassword, newPassword) =>
+    ipcRenderer.invoke('auth:changePassword', oldPassword, newPassword),
+  uploadAvatar: () => ipcRenderer.invoke('auth:uploadAvatar'),
   aiListProviders: () => ipcRenderer.invoke('ai:listProviders'),
   aiListModels: (capability) => ipcRenderer.invoke('ai:listModels', capability),
   aiSetApiKey: (providerId, apiKey) => ipcRenderer.invoke('ai:setApiKey', providerId, apiKey),
@@ -573,17 +647,72 @@ const api: WanmeiAPI = {
   aiCancelJob: (jobId) => ipcRenderer.invoke('ai:cancelJob', jobId),
   aiGenerateScript: (req) => ipcRenderer.invoke('ai:generateScript', req),
   aiGenerateImages: (req) => ipcRenderer.invoke('ai:generateImages', req),
+  aiTranslatePrompt: (req) => ipcRenderer.invoke('ai:translatePrompt', req),
   aiGenerateAudio: (req) => ipcRenderer.invoke('ai:generateAudio', req),
   aiGenerateVideo: (req) => ipcRenderer.invoke('ai:generateVideo', req),
+  aiListConversations: (module) => ipcRenderer.invoke('ai:listConversations', module),
+  aiGetConversation: (id) => ipcRenderer.invoke('ai:getConversation', id),
+  aiCreateConversation: (req) => ipcRenderer.invoke('ai:createConversation', req),
+  aiRenameConversation: (id, title) => ipcRenderer.invoke('ai:renameConversation', id, title),
+  aiDeleteConversation: (id) => ipcRenderer.invoke('ai:deleteConversation', id),
+  aiSendConversationTurn: (req) => ipcRenderer.invoke('ai:sendConversationTurn', req),
   aiDefaultDewatermarkPath: (inputPath, outputDir) =>
     ipcRenderer.invoke('ai:defaultDewatermarkPath', inputPath, outputDir),
   aiRemoveWatermark: (req) => ipcRenderer.invoke('ai:removeWatermark', req),
+  aiLamaModelStatus: () => ipcRenderer.invoke('ai:lamaModelStatus'),
+  aiDownloadLamaModel: (force) => ipcRenderer.invoke('ai:downloadLamaModel', force),
+  onAiLamaModelDownloadProgress: (callback) => {
+    const listener = (
+      _event: IpcRendererEvent,
+      p: { percent: number; message: string }
+    ): void => {
+      callback(p)
+    }
+    ipcRenderer.on('ai:lamaModelDownloadProgress', listener)
+    return () => ipcRenderer.removeListener('ai:lamaModelDownloadProgress', listener)
+  },
+  aiLocalImageModelStatus: () => ipcRenderer.invoke('ai:localImageModelStatus'),
+  aiDownloadLocalImageModel: (modelId, force) =>
+    ipcRenderer.invoke('ai:downloadLocalImageModel', modelId, force),
+  onAiLocalImageModelDownloadProgress: (callback) => {
+    const listener = (
+      _event: IpcRendererEvent,
+      p: { modelId: LocalImageModelId; percent: number; message: string }
+    ): void => {
+      callback(p)
+    }
+    ipcRenderer.on('ai:localImageModelDownloadProgress', listener)
+    return () => ipcRenderer.removeListener('ai:localImageModelDownloadProgress', listener)
+  },
   onAiJobProgress: (callback) => {
     const listener = (_event: IpcRendererEvent, job: AiJob): void => {
       callback(job)
     }
     ipcRenderer.on('ai:jobProgress', listener)
     return () => ipcRenderer.removeListener('ai:jobProgress', listener)
+  },
+  workflowList: () => ipcRenderer.invoke('workflow:list'),
+  workflowGet: (id) => ipcRenderer.invoke('workflow:get', id),
+  workflowSave: (graph) => ipcRenderer.invoke('workflow:save', graph),
+  workflowDelete: (id) => ipcRenderer.invoke('workflow:delete', id),
+  workflowListTemplates: () => ipcRenderer.invoke('workflow:listTemplates'),
+  workflowCreateFromTemplate: (templateId) =>
+    ipcRenderer.invoke('workflow:createFromTemplate', templateId),
+  workflowCreateBlank: (name) => ipcRenderer.invoke('workflow:createBlank', name),
+  workflowDefaultNodeData: (type) => ipcRenderer.invoke('workflow:defaultNodeData', type),
+  workflowValidateGraph: (graph) => ipcRenderer.invoke('workflow:validateGraph', graph),
+  workflowRun: (req) => ipcRenderer.invoke('workflow:run', req),
+  workflowCancel: (runId) => ipcRenderer.invoke('workflow:cancel', runId),
+  workflowGetRun: (runId) => ipcRenderer.invoke('workflow:getRun', runId),
+  workflowListRuns: (limit) => ipcRenderer.invoke('workflow:listRuns', limit),
+  workflowHumanDecision: (runId, decision) =>
+    ipcRenderer.invoke('workflow:humanDecision', runId, decision),
+  onWorkflowRunProgress: (callback) => {
+    const listener = (_event: IpcRendererEvent, run: WfRun): void => {
+      callback(run)
+    }
+    ipcRenderer.on('workflow:runProgress', listener)
+    return () => ipcRenderer.removeListener('workflow:runProgress', listener)
   }
 }
 

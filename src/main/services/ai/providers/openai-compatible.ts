@@ -3,10 +3,18 @@ import type {
   AiChatRequest,
   AiChatResult,
   AiImageGenerateRequest,
-  AiProviderId
+  AiImageModelParams,
+  AiProviderId,
+  AiVideoGenerateRequest
 } from '../../../../shared/types'
 import { authHeaders, fetchBinary, fetchJson } from '../http'
-import type { AiBinaryResult, AiJobHandle, AiProvider, AiRequestContext } from '../types'
+import type {
+  AiBinaryResult,
+  AiCatalogModel,
+  AiJobHandle,
+  AiProvider,
+  AiRequestContext
+} from '../types'
 import { AiError } from '../types'
 
 interface ChatCompletionResponse {
@@ -29,6 +37,7 @@ export function createOpenAiCompatibleProvider(opts: {
   imageModel?: string
   ttsModel?: string
   capabilities: AiProvider['capabilities']
+  imageCatalog?: AiCatalogModel[]
 }): AiProvider {
   const provider: AiProvider = {
     id: opts.id,
@@ -40,6 +49,7 @@ export function createOpenAiCompatibleProvider(opts: {
       ...(opts.imageModel ? { image: opts.imageModel } : {}),
       ...(opts.ttsModel ? { audio: opts.ttsModel } : {})
     },
+    ...(opts.imageCatalog?.length ? { modelCatalog: { image: opts.imageCatalog } } : {}),
 
     async ping(ctx) {
       await fetchJson(`${trimSlash(ctx.baseUrl)}/models`, {
@@ -76,16 +86,36 @@ export function createOpenAiCompatibleProvider(opts: {
       if (!opts.capabilities.includes('image')) {
         throw new AiError(`${opts.label} 不支持图片生成`, 'UNSUPPORTED')
       }
+      const catalog = opts.imageCatalog?.find((m) => m.id === req.model)
+      const imageParams = catalog?.params as AiImageModelParams | undefined
+      const maxN = imageParams?.n.max ?? 4
+      const minN = imageParams?.n.min ?? 1
+      const n = Math.min(Math.max(req.n ?? imageParams?.n.default ?? 1, minN), maxN)
+      const size = req.size || imageParams?.defaultSize || '1024x1024'
+      const sizeField = imageParams?.sizeField || 'size'
+      const body: Record<string, unknown> = {
+        model: req.model,
+        prompt: req.prompt,
+        [sizeField]: size
+      }
+      // SiliconFlow 用 batch_size；OpenAI 兼容多用 n + response_format
+      if (opts.id === 'siliconflow') {
+        body.batch_size = n
+      } else {
+        body.n = n
+        body.response_format = 'b64_json'
+      }
+      if (req.quality && imageParams?.qualities?.length) body.quality = req.quality
+      if (req.style && imageParams?.styles?.length) body.style = req.style
+      if (req.negativePrompt && imageParams?.negativePrompt) {
+        body.negative_prompt = req.negativePrompt
+      }
+      if (req.seed != null && imageParams?.seed) body.seed = req.seed
+
       const data = await fetchJson<ImageResponse>(`${trimSlash(ctx.baseUrl)}/images/generations`, {
         method: 'POST',
         headers: authHeaders(ctx.apiKey, ctx.accessToken),
-        body: {
-          model: req.model,
-          prompt: req.prompt,
-          n: req.n ?? 1,
-          size: req.size || '1024x1024',
-          response_format: 'b64_json'
-        },
+        body,
         signal: ctx.signal,
         timeoutMs: 180_000
       })
@@ -132,6 +162,66 @@ export function createOpenAiCompatibleProvider(opts: {
         bytes,
         mime: format === 'wav' ? 'audio/wav' : 'audio/mpeg',
         ext: format
+      }
+    },
+
+    async generateVideo(req: AiVideoGenerateRequest, ctx: AiRequestContext): Promise<AiJobHandle> {
+      if (!opts.capabilities.includes('video')) {
+        throw new AiError(`${opts.label} 不支持视频生成`, 'UNSUPPORTED')
+      }
+      const data = await fetchJson<{
+        id?: string
+        status?: string
+        error?: string
+      }>(`${trimSlash(ctx.baseUrl)}/videos/generations`, {
+        method: 'POST',
+        headers: authHeaders(ctx.apiKey, ctx.accessToken),
+        body: {
+          model: req.model,
+          prompt: req.prompt,
+          durationSec: req.durationSec,
+          aspectRatio: req.aspectRatio,
+          imageBase64: undefined
+        },
+        signal: ctx.signal,
+        timeoutMs: 120_000
+      })
+      const remoteJobId = data.id
+      if (!remoteJobId) throw new AiError('视频任务未返回 id', 'EMPTY_RESPONSE')
+      return {
+        remoteJobId,
+        providerId: opts.id,
+        status: data.status === 'failed' ? 'failed' : 'running',
+        error: data.error,
+        percent: 5,
+        message: '已提交账号代理视频任务'
+      }
+    },
+
+    async pollVideo(remoteJobId: string, ctx: AiRequestContext): Promise<AiJobHandle> {
+      const data = await fetchJson<{
+        id?: string
+        status?: string
+        error?: string
+        result?: { url?: string }
+      }>(`${trimSlash(ctx.baseUrl)}/jobs/${encodeURIComponent(remoteJobId)}`, {
+        headers: authHeaders(ctx.apiKey, ctx.accessToken),
+        signal: ctx.signal
+      })
+      const st = (data.status || '').toLowerCase()
+      let status: AiJobHandle['status'] = 'running'
+      if (st === 'succeeded' || st === 'success') status = 'succeeded'
+      else if (st === 'failed') status = 'failed'
+      else if (st === 'cancelled' || st === 'canceled') status = 'cancelled'
+      else if (st === 'queued') status = 'queued'
+      return {
+        remoteJobId,
+        providerId: opts.id,
+        status,
+        resultUrl: data.result?.url,
+        error: data.error,
+        percent: status === 'succeeded' ? 100 : status === 'failed' ? 100 : 40,
+        message: status === 'running' ? '账号代理生成中…' : undefined
       }
     },
 

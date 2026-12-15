@@ -6,6 +6,8 @@ export interface VideoInfo {
   codec: string
   format: string
   size: number
+  /** 是否含可播放视频流（不含封面图） */
+  hasVideo: boolean
   hasAudio: boolean
   audioCodec?: string
   /** 平均帧率 */
@@ -344,6 +346,21 @@ export interface AuthSession {
   mode: 'guest' | 'online'
   /** 登录后访问自建后端的 Bearer token；guest 为 null */
   accessToken: string | null
+  /** 头像 URL（后端绝对地址） */
+  avatarUrl?: string | null
+  /** 积分余额 */
+  balance?: number | null
+}
+
+/** 后端 /v1/me 资料 */
+export interface AccountProfile {
+  userId: string
+  username: string
+  displayName: string
+  avatarUrl: string | null
+  balance: number
+  role: string
+  status: string
 }
 
 export interface AppConfig {
@@ -360,6 +377,30 @@ export type AiProviderId =
   | 'kling'
   | 'volcengine'
   | 'wanmei'
+  | 'local'
+
+/** 本地 ONNX 生图型号 */
+export type LocalImageModelId =
+  | 'sd-turbo'
+  | 'sd-1.5-fp16'
+  | 'realistic-vision-v6'
+  | 'epicrealism'
+
+export interface LocalImageModelStatus {
+  id: LocalImageModelId
+  label: string
+  ready: boolean
+  path: string
+  sizeBytes: number
+  expectedBytes: number
+  supportsImg2Img: boolean
+  /** 简要说明（体积 / 能力） */
+  description?: string
+}
+
+export interface LocalImageCatalogStatus {
+  models: LocalImageModelStatus[]
+}
 
 export type AiCapability = 'chat' | 'image' | 'audio' | 'video' | 'inpaint'
 
@@ -400,13 +441,72 @@ export interface AiVideoModelParams {
   inputModes: AiVideoInputMode[]
 }
 
+/** 文生图尺寸选项（id 为提交给 API 的值） */
+export interface AiImageSizeOption {
+  id: string
+  label: string
+}
+
+/** 图片模型能力声明（驱动文生图 UI + 提交参数） */
+export interface AiImageModelParams {
+  sizes: AiImageSizeOption[]
+  defaultSize: string
+  n: { min: number; max: number; default: number }
+  negativePrompt?: boolean
+  seed?: boolean
+  /** 参考图上限；缺省或不大于 0 表示不支持 */
+  maxReferenceImages?: number
+  /** OpenAI DALL·E quality 等 */
+  qualities?: Array<{ id: string; label: string }>
+  /** DALL·E style / 万相 style 等 */
+  styles?: Array<{ id: string; label: string }>
+  /** 万相垫图模式 */
+  refModes?: Array<{ id: string; label: string }>
+  /** Seedream 5.5 透明背景 */
+  transparentBackground?: boolean
+  /**
+   * 请求体尺寸字段名。SiliconFlow 用 image_size，其余多为 size。
+   * @default 'size'
+   */
+  sizeField?: 'size' | 'image_size'
+}
+
+/** 厂商公开价 / 账号积分 的计费单位 */
+export type AiPriceUnitType =
+  | 'per_1k_tokens'
+  | 'per_image'
+  | 'per_request'
+  | 'per_second_video'
+  | 'per_1k_chars'
+
+export interface AiModelPricing {
+  /** 单价数值（CNY 元 或 积分） */
+  unitPrice: number
+  unitType: AiPriceUnitType
+  currency: 'CNY' | 'credits'
+  /** video：mode id → 相对单价倍率（缺省 1） */
+  modeMultiplier?: Record<string, number>
+  /** video：resolution → 相对单价倍率 */
+  resolutionMultiplier?: Record<string, number>
+  /** image：quality id → 相对单价倍率 */
+  qualityMultiplier?: Record<string, number>
+  /** 备注（悬停提示） */
+  note?: string
+}
+
 export interface AiModelOption {
   id: string
   label: string
   providerId: AiProviderId
   capability: AiCapability
-  /** 仅 video：分型号参数声明 */
-  params?: AiVideoModelParams
+  /** video / image：分型号参数声明 */
+  params?: AiVideoModelParams | AiImageModelParams
+  /** 模型简介（选中后展示） */
+  description?: string
+  /** 能力要点（选中后展示） */
+  features?: string[]
+  /** 预估花费用的单价（自备 Key 为公开价；账号代理为积分） */
+  pricing?: AiModelPricing
 }
 
 export interface AiChatMessage {
@@ -428,7 +528,105 @@ export interface AiChatResult {
   providerId: AiProviderId
 }
 
+/** 文案 / 图片 / 视频 / 配音会话模块（互不混聊） */
+export type AiConversationModule =
+  | 'script'
+  | 'script_image'
+  | 'script_audio'
+  | 'chat'
+  | 'image'
+  | 'video'
+  | 'audio'
+
+export interface AiConversationAttachment {
+  kind: 'image' | 'video' | 'audio' | 'file'
+  path: string
+}
+
+/** 本轮实际提交给生成 API 的快照 */
+export interface AiConversationGeneration {
+  prompt?: string
+  params?: Record<string, unknown>
+  markdown?: string
+  outputPaths?: string[]
+  outputPath?: string
+  /** 图/视频：改写前的用户原话 */
+  rewrittenFrom?: string
+}
+
+export interface AiConversationMessage {
+  id: string
+  role: 'user' | 'assistant' | 'system'
+  content: string
+  createdAt: number
+  attachments?: AiConversationAttachment[]
+  generation?: AiConversationGeneration
+  jobId?: string
+  error?: string
+}
+
+export interface AiConversation {
+  id: string
+  module: AiConversationModule
+  title: string
+  createdAt: number
+  updatedAt: number
+  providerId?: AiProviderId
+  model?: string
+  /** 会话级默认参数（模板、尺寸等） */
+  settings?: Record<string, unknown>
+  messages: AiConversationMessage[]
+}
+
+export interface AiConversationSummary {
+  id: string
+  module: AiConversationModule
+  title: string
+  createdAt: number
+  updatedAt: number
+  messageCount: number
+  preview?: string
+}
+
+export interface AiConversationCreateRequest {
+  module: AiConversationModule
+  title?: string
+  providerId?: AiProviderId
+  model?: string
+  settings?: Record<string, unknown>
+}
+
+export interface AiConversationTurnRequest {
+  conversationId: string
+  module: AiConversationModule
+  providerId: AiProviderId
+  model: string
+  /** 用户本轮自然语言 */
+  content: string
+  attachments?: AiConversationAttachment[]
+  /** 模块参数：script 模板/时长；image/video 尺寸比例等 */
+  params?: Record<string, unknown>
+  /** 图/视频改写用的 Chat 模型；缺省用同厂商默认 chat 或本请求旁路 */
+  rewriteProviderId?: AiProviderId
+  rewriteModel?: string
+}
+
+export interface AiConversationTurnResult {
+  conversationId: string
+  conversation: AiConversation
+  userMessage: AiConversationMessage
+  assistantMessage: AiConversationMessage
+  jobId?: string
+}
+
+/** 视频脚本文案模板 */
 export type AiScriptTemplate = 'outline' | 'shotlist' | 'voiceover' | 'full'
+
+/** 图片脚本文案模板 */
+export type AiScriptImageTemplate = 'prompt' | 'caption' | 'series'
+
+/** 音频脚本文案模板 */
+export type AiScriptAudioTemplate = 'podcast' | 'radio' | 'tts'
 
 export interface AiScriptGenerateRequest {
   providerId: AiProviderId
@@ -447,6 +645,20 @@ export interface AiScriptGenerateResult {
   providerId: AiProviderId
 }
 
+/** 文生图提示词中译英（本地 SD 等英文 CLIP 模型） */
+export interface AiTranslatePromptRequest {
+  text: string
+  /** 缺省：选用已配置的首个 Chat 模型 */
+  providerId?: AiProviderId
+  model?: string
+}
+
+export interface AiTranslatePromptResult {
+  text: string
+  providerId: AiProviderId
+  model: string
+}
+
 export interface AiImageGenerateRequest {
   providerId: AiProviderId
   model: string
@@ -455,7 +667,20 @@ export interface AiImageGenerateRequest {
   size?: string
   n?: number
   seed?: number
+  /** @deprecated 请用 referenceImagePaths；单张兼容 */
   referenceImagePath?: string
+  /** 参考图（Seedream / 万相等，按模型上限） */
+  referenceImagePaths?: string[]
+  /** DALL·E quality / 部分厂商画质档 */
+  quality?: string
+  /** DALL·E style 或万相风格枚举 */
+  style?: string
+  /** 万相垫图：repaint | refonly */
+  refMode?: string
+  /** 万相垫图强度 0–1 */
+  refStrength?: number
+  /** Seedream 5.5：opaque | transparent */
+  background?: 'opaque' | 'transparent'
   outputDir?: string
 }
 
@@ -519,22 +744,68 @@ export interface AiDewatermarkRegion {
   height: number
 }
 
+export type AiDewatermarkMarkKind = 'rect' | 'pencil'
+
+export interface AiDewatermarkPoint {
+  x: number
+  y: number
+}
+
+/** 去水印框选标记（源像素坐标，原点左上） */
+export interface AiDewatermarkMark {
+  id: string
+  kind: AiDewatermarkMarkKind
+  x: number
+  y: number
+  width: number
+  height: number
+  /** 绕中心顺时针旋转角度（度），默认 0 */
+  rotation?: number
+  /** 铅笔路径点 */
+  points?: AiDewatermarkPoint[]
+  /** 铅笔线宽（源像素），默认约 12 */
+  strokeWidth?: number
+}
+
+/** 去水印质量档：快速 delogo / 精细 removelogo / 本地 LaMa */
+export type DewatermarkQualityMode = 'fast' | 'quality' | 'ai'
+
 export interface AiDewatermarkRequest {
   inputPath: string
   outputPath: string
-  region: AiDewatermarkRegion
-  /** 视频抽帧间隔（秒），默认 1；图片忽略 */
+  /** 多处标记（优先）；兼容旧版单 region */
+  marks?: AiDewatermarkMark[]
+  /** @deprecated 请用 marks；保留以兼容历史任务恢复 */
+  region?: AiDewatermarkRegion
+  /**
+   * 质量模式。默认 fast。
+   * preferAiInpaint=true 且未设 qualityMode 时视为 ai。
+   */
+  qualityMode?: DewatermarkQualityMode
+  /** 视频抽帧间隔（秒）；仅 ai 模式「抽稀预览」时使用，正式导出默认逐帧 */
   sampleStepSec?: number
-  /** 优先使用 AI inpaint；默认 false 走本地 delogo */
+  /** @deprecated 请用 qualityMode:'ai'；保留兼容历史 */
   preferAiInpaint?: boolean
+  /** 视频重编码是否优先 GPU；图片忽略 */
+  useGpu?: boolean
   providerId?: AiProviderId
   model?: string
+}
+
+export interface LamaModelStatus {
+  ready: boolean
+  path: string
+  sizeBytes: number
+  /** 约 208MB（Carve lama_fp32.onnx） */
+  expectedBytes: number
 }
 
 export interface AiDewatermarkResult {
   outputPath: string
   jobId: string
-  method: 'delogo' | 'ai-inpaint'
+  method: 'delogo' | 'removelogo' | 'ai-inpaint'
+  /** 实际使用的视频编码器标签；图片无 */
+  encoder?: string
 }
 
 export interface AiJob {

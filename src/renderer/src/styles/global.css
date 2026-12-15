@@ -23,6 +23,19 @@
   --color-sidebar-muted: #94a3b8;
   --color-sidebar-active: #134e4a;
 
+  /* AppShell chrome — dark glass (top + sidebar only) */
+  --shell-bg: #070b14;
+  --shell-bg-elevated: rgba(15, 23, 42, 0.72);
+  --shell-glass: rgba(148, 163, 184, 0.1);
+  --shell-glass-strong: rgba(148, 163, 184, 0.16);
+  --shell-border: rgba(148, 163, 184, 0.14);
+  --shell-border-strong: rgba(45, 212, 191, 0.35);
+  --shell-glow: rgba(45, 212, 191, 0.22);
+  --shell-glow-soft: rgba(45, 212, 191, 0.1);
+  --shell-indicator: #2dd4bf;
+  --shell-active-fill: rgba(19, 78, 74, 0.55);
+  --shell-blur: 14px;
+
   --font-display: 'Outfit', system-ui, sans-serif;
   --font-body: 'Work Sans', system-ui, sans-serif;
 

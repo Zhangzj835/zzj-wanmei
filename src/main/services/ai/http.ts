@@ -99,7 +99,8 @@ export function summarizeHttpError(status: number, data: unknown, url?: string):
   const msg = extractErrorMessage(data)
   const pathHint = url ? ` · ${shortUrl(url)}` : ''
   if (status === 401) return msg || 'API Key 无效或未授权（401）'
-  if (status === 402 || status === 403) return msg || '无权限或余额不足'
+  if (status === 402) return msg || '账号余额不足，请充值后重试'
+  if (status === 403) return msg || '无权限或账号已停用'
   if (status === 404) {
     return (
       msg ||
@@ -140,5 +141,7 @@ export function authHeaders(apiKey: string, accessToken?: string | null): Record
   if (accessToken) {
     return { Authorization: `Bearer ${accessToken}` }
   }
-  return { Authorization: `Bearer ${apiKey}` }
+  // 与可灵等官方文档一致：Authorization = "Bearer XXX"（Bearer 与 Key 之间一个空格）
+  const key = apiKey.replace(/^Bearer\s+/i, '').trim()
+  return { Authorization: `Bearer ${key}` }
 }

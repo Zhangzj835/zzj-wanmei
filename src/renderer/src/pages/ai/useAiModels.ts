@@ -47,14 +47,19 @@ export function useAiModels(capability: AiCapability): {
     void reload()
   }, [reload])
 
-  const availableModels = useMemo(() => {
+  const keyedModels = useMemo(() => {
     const configured = new Set(providers.filter((p) => p.configured).map((p) => p.id))
-    const filtered = models.filter((m) => configured.has(m.providerId))
-    return filtered.length ? filtered : models
+    return models.filter((m) => configured.has(m.providerId))
   }, [models, providers])
 
+  const availableModels = useMemo(() => {
+    // 当前能力下有已配置厂商时只列它们；否则列出全部便于浏览（发送仍由 hasAnyKey 门禁）
+    return keyedModels.length ? keyedModels : models
+  }, [keyedModels, models])
+
   const selected = availableModels.find((m) => m.id === selectedModelId) || availableModels[0]
-  const hasAnyKey = providers.some((p) => p.configured)
+  // 仅当「本 capability」存在可用厂商模型时才算可发送（避免 local 误开脚本/视频页）
+  const hasAnyKey = keyedModels.length > 0
 
   return {
     providers,

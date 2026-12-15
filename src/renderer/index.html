@@ -2,15 +2,37 @@
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
+    <!--
+      Vite 开发态会注入内联 React Refresh 脚本；script-src 必须允许 unsafe-inline，
+      否则 $RefreshReg$ 未定义，模块求值失败，#root 保持空白。
+    -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:"
+      content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: media:; media-src 'self' blob: media: data:; connect-src 'self' ws: wss: http: https:; worker-src 'self' blob:;"
     />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>万媒</title>
   </head>
   <body>
     <div id="root"></div>
+    <script>
+      window.__wanmeiBootLog = []
+      window.addEventListener('error', function (e) {
+        window.__wanmeiBootLog.push(String(e.message || e.error || e))
+        var root = document.getElementById('root')
+        if (root && !root.childElementCount) {
+          root.innerHTML =
+            '<div style="padding:24px;font-family:system-ui,sans-serif;color:#b91c1c"><h1>脚本错误</h1><pre style="white-space:pre-wrap">' +
+            String(e.message || e.error || e) +
+            '</pre><pre style="white-space:pre-wrap;color:#64748b">' +
+            String((e.error && e.error.stack) || e.filename || '') +
+            '</pre></div>'
+        }
+      })
+      window.addEventListener('unhandledrejection', function (e) {
+        window.__wanmeiBootLog.push(String(e.reason && (e.reason.stack || e.reason.message || e.reason)))
+      })
+    </script>
     <script type="module" src="./src/main.tsx"></script>
   </body>
 </html>
