@@ -60,6 +60,14 @@ const VENDOR_PRICING: Record<string, AiModelPricing> = {
     note: '按分辨率档位约算，实际以方舟账单为准'
   }),
   'volcengine:doubao-seedream-4-0-260415': p(0.2, 'per_image'),
+  'local:sd-turbo': p(0, 'per_image', { note: '本地 ONNX，无云端费用' }),
+  'local:sd-1.5-fp16': p(0, 'per_image', { note: '本地 ONNX，无云端费用' }),
+  'local:realistic-vision-v6': p(0, 'per_image', {
+    note: '本地 ONNX Realistic Vision，无云端费用'
+  }),
+  'local:epicrealism': p(0, 'per_image', {
+    note: '本地 ONNX epiCRealism，无云端费用'
+  }),
 
   // —— Audio ——
   'openai:tts-1': p(0.11, 'per_1k_chars'),

@@ -440,6 +440,33 @@ export const copyTools: ToolItem[] = [
     module: 'copy',
     icon: 'script',
     keywords: ['脚本', '分镜', '口播', '文案', 'Chat', 'AI']
+  },
+  {
+    to: '/ai/script/image',
+    label: '图片脚本',
+    title: '图片脚本',
+    desc: '生成出图提示词、配文或系列图文案，可送出图。',
+    module: 'copy',
+    icon: 'scriptImage',
+    keywords: ['图片脚本', '提示词', '配文', '系列图', '文案', 'Chat', 'AI']
+  },
+  {
+    to: '/ai/script/audio',
+    label: '音频脚本',
+    title: '音频脚本',
+    desc: '生成播客大纲、电台稿或 TTS 口播分段，可送配音。',
+    module: 'copy',
+    icon: 'scriptAudio',
+    keywords: ['音频脚本', '播客', '电台', 'TTS', '口播', '文案', 'Chat', 'AI']
+  },
+  {
+    to: '/ai/chat',
+    label: '日常对话',
+    title: '日常对话',
+    desc: '通用多轮 Chat，无固定模板，适合问答与润色。',
+    module: 'copy',
+    icon: 'chat',
+    keywords: ['对话', '聊天', 'Chat', '问答', '润色', 'AI']
   }
 ]
 
@@ -529,7 +556,13 @@ export function getModuleFromPath(pathname: string): 'overview' | ToolModule {
   }
   if (pathname.startsWith('/image') || pathname === '/ai/image') return 'image'
   if (pathname.startsWith('/audio') || pathname === '/ai/audio') return 'audio'
-  if (pathname.startsWith('/copy') || pathname === '/ai/script' || pathname.startsWith('/ai/script')) {
+  if (
+    pathname.startsWith('/copy') ||
+    pathname === '/ai/script' ||
+    pathname.startsWith('/ai/script') ||
+    pathname === '/ai/chat' ||
+    pathname.startsWith('/ai/chat')
+  ) {
     return 'copy'
   }
   if (pathname.startsWith('/workflow')) return 'workflow'

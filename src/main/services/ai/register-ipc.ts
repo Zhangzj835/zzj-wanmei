@@ -8,6 +8,7 @@ import type {
   AiImageGenerateRequest,
   AiProviderId,
   AiScriptGenerateRequest,
+  AiTranslatePromptRequest,
   AiVideoGenerateRequest
 } from '../../../shared/types'
 import {
@@ -29,10 +30,16 @@ import { sendConversationTurn } from './conversation-turn'
 import { listModelsForCapability } from './providers'
 import { generateScript } from './script'
 import { generateImages } from './generate-image'
+import { translatePromptToEnglish } from './translate-prompt'
 import { generateAudio } from './generate-audio'
 import { generateVideo } from './generate-video'
 import { defaultDewatermarkOutputPath, removeWatermark } from './dewatermark'
 import { downloadLamaModel, getLamaModelStatus } from './lama-model'
+import {
+  downloadLocalImageModel,
+  getLocalImageCatalogStatus,
+  type LocalImageModelId
+} from './local-image-model'
 
 export function registerAiIpc(): void {
   ipcMain.handle('ai:listProviders', () => listProviderStatuses())
@@ -75,6 +82,9 @@ export function registerAiIpc(): void {
   ipcMain.handle('ai:generateImages', (event, req: AiImageGenerateRequest) =>
     generateImages(event, req)
   )
+  ipcMain.handle('ai:translatePrompt', (_e, req: AiTranslatePromptRequest) =>
+    translatePromptToEnglish(req)
+  )
   ipcMain.handle('ai:generateAudio', (event, req: AiAudioGenerateRequest) =>
     generateAudio(event, req)
   )
@@ -103,4 +113,29 @@ export function registerAiIpc(): void {
       throw new Error(message)
     }
   })
+
+  ipcMain.handle('ai:localImageModelStatus', () => getLocalImageCatalogStatus())
+  ipcMain.handle(
+    'ai:downloadLocalImageModel',
+    async (event, modelId: LocalImageModelId, force?: boolean) => {
+      const win = BrowserWindow.fromWebContents(event.sender)
+      try {
+        return await downloadLocalImageModel(
+          modelId,
+          (percent, message) => {
+            win?.webContents.send('ai:localImageModelDownloadProgress', {
+              modelId,
+              percent,
+              message
+            })
+          },
+          undefined,
+          { force: Boolean(force) }
+        )
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err)
+        throw new Error(message)
+      }
+    }
+  )
 }

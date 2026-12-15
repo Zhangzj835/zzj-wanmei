@@ -38,6 +38,32 @@ describe('image model catalog params', () => {
     expect(w.maxReferenceImages).toBe(1)
     expect(w.refModes?.length).toBeGreaterThan(0)
     expect(w.sizes.some((x) => x.id === '1280x720')).toBe(true)
+
+    const turbo = models.find((m) => m.id === 'local:sd-turbo')
+    const sd15 = models.find((m) => m.id === 'local:sd-1.5-fp16')
+    const rv = models.find((m) => m.id === 'local:realistic-vision-v6')
+    const epic = models.find((m) => m.id === 'local:epicrealism')
+    expect(turbo?.providerId).toBe('local')
+    expect(sd15?.providerId).toBe('local')
+    expect(rv?.providerId).toBe('local')
+    expect(epic?.providerId).toBe('local')
+    const t = turbo?.params as AiImageModelParams
+    const s = sd15?.params as AiImageModelParams
+    const r = rv?.params as AiImageModelParams
+    const e = epic?.params as AiImageModelParams
+    expect(t.maxReferenceImages ?? 0).toBe(0)
+    expect(t.n.max).toBe(4)
+    expect(t.negativePrompt).toBe(true)
+    expect(s.maxReferenceImages).toBe(1)
+    expect(s.negativePrompt).toBe(true)
+    expect(s.refModes?.length).toBeGreaterThan(0)
+    expect(r.maxReferenceImages).toBe(1)
+    expect(r.negativePrompt).toBe(true)
+    expect(r.defaultSize).toBe('512x768')
+    expect(e.maxReferenceImages).toBe(1)
+    expect(e.negativePrompt).toBe(true)
+    expect(e.defaultSize).toBe('512x512')
+    expect(e.refModes?.length).toBeGreaterThan(0)
   })
 
   it('keeps Seedream models in volcengine image catalog', () => {

@@ -35,6 +35,9 @@ export type ShellIconName =
   | 'cover'
   | 'record'
   | 'script'
+  | 'scriptImage'
+  | 'scriptAudio'
+  | 'chat'
   | 'list'
   | 'history'
 
@@ -371,6 +374,36 @@ function ScriptIcon(props: IconProps): React.JSX.Element {
   )
 }
 
+function ScriptImageIcon(props: IconProps): React.JSX.Element {
+  return (
+    <svg {...baseProps(props)}>
+      <rect x="3" y="5" width="14" height="12" rx="1.5" />
+      <circle cx="7.5" cy="10" r="1.25" />
+      <path d="m17 14-3.5-3.5L8 16" />
+      <path d="M19 8v10H9" />
+    </svg>
+  )
+}
+
+function ScriptAudioIcon(props: IconProps): React.JSX.Element {
+  return (
+    <svg {...baseProps(props)}>
+      <path d="M7 4h8l4 4v12a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z" />
+      <path d="M15 4v4h4" />
+      <path d="M9 14v3M12 12v5M15 13.5v2.5" />
+    </svg>
+  )
+}
+
+function ChatIcon(props: IconProps): React.JSX.Element {
+  return (
+    <svg {...baseProps(props)}>
+      <path d="M5 6.5A2.5 2.5 0 0 1 7.5 4h9A2.5 2.5 0 0 1 19 6.5v7a2.5 2.5 0 0 1-2.5 2.5H10l-4 3.5V16H7.5A2.5 2.5 0 0 1 5 13.5z" />
+      <path d="M9 9h6M9 12h4" />
+    </svg>
+  )
+}
+
 function ListIcon(props: IconProps): React.JSX.Element {
   return (
     <svg {...baseProps(props)}>
@@ -427,6 +460,9 @@ const iconMap: Record<ShellIconName, (props: IconProps) => React.JSX.Element> = 
   cover: CoverIcon,
   record: RecordIcon,
   script: ScriptIcon,
+  scriptImage: ScriptImageIcon,
+  scriptAudio: ScriptAudioIcon,
+  chat: ChatIcon,
   list: ListIcon,
   history: HistoryIcon
 }

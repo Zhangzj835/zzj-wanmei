@@ -82,6 +82,28 @@ describe('ai-router', () => {
     expect(() => resolveRoute('openai', 'chat')).toThrow(/API Key/)
   })
 
+  it('resolves local image route without API Key', () => {
+    const route = resolveRoute('local', 'image')
+    expect(route.via).toBe('userKey')
+    expect(route.provider.id).toBe('local')
+    expect(route.ctx.apiKey).toBe('local')
+    expect(route.ctx.baseUrl).toContain('local')
+  })
+
+  it('keeps local route even when preferAccount is forced', () => {
+    ;(auth as unknown as { __setSession: (s: unknown) => void }).__setSession({
+      authenticated: true,
+      userId: 'u1',
+      displayName: '在线',
+      mode: 'online',
+      accessToken: 'tok'
+    })
+    ;(auth as unknown as { __setApiBase: (u: string) => void }).__setApiBase('http://127.0.0.1:9')
+    const route = resolveRoute('local', 'image')
+    expect(route.provider.id).toBe('local')
+    expect(route.via).toBe('userKey')
+  })
+
   it('uses account proxy when online + preferAccount', async () => {
     vi.resetModules()
     // Re-mock settings for preferAccount via dynamic import path is heavy;

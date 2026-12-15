@@ -14,7 +14,8 @@ export default defineConfig({
       rollupOptions: {
         input: {
           index: resolve('src/main/index.ts'),
-          'lama-worker': resolve('src/main/services/ai/lama-worker.ts')
+          'lama-worker': resolve('src/main/services/ai/lama-worker.ts'),
+          'local-image-worker': resolve('src/main/services/ai/local-image-worker.ts')
         },
         external: ['onnxruntime-node', 'onnxruntime-common']
       }

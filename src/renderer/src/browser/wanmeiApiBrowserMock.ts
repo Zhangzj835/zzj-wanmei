@@ -114,8 +114,44 @@ export function installWanmeiBrowserMock(): void {
       ...entry
     }),
 
-    aiListProviders: async () => [],
-    aiListModels: async () => [],
+    aiListProviders: async () => [
+      {
+        id: 'local',
+        label: '本地',
+        capabilities: ['image'],
+        configured: true,
+        keyHint: '本地 ONNX'
+      }
+    ],
+    aiListModels: async (capability) =>
+      capability === 'image'
+        ? [
+            {
+              id: 'local:realistic-vision-v6',
+              label: '本地 · Realistic Vision V6（人像推荐）',
+              providerId: 'local',
+              capability: 'image'
+            },
+            {
+              id: 'local:epicrealism',
+              label: '本地 · epiCRealism（场景写实）',
+              providerId: 'local',
+              capability: 'image'
+            },
+            {
+              id: 'local:sd-turbo',
+              label: '本地 · SD-Turbo（快速草稿）',
+              providerId: 'local',
+              capability: 'image'
+            },
+            {
+              id: 'local:sd-1.5-fp16',
+              label: '本地 · SD 1.5 FP16（通用）',
+              providerId: 'local',
+              capability: 'image'
+            }
+          ]
+        : [],
     aiListJobs: async () => [],
     aiGetJob: async () => null,
     aiCancelJob: async () => false,
@@ -126,6 +162,53 @@ export function installWanmeiBrowserMock(): void {
       providerId,
       message: '浏览器预览无法探测 Key'
     }),
+    aiLocalImageModelStatus: async () => ({
+      models: [
+        {
+          id: 'realistic-vision-v6',
+          label: 'Realistic Vision V6',
+          ready: false,
+          path: '',
+          sizeBytes: 0,
+          expectedBytes: 4_300_000_000,
+          supportsImg2Img: true,
+          description: '浏览器预览无法下载本地模型'
+        },
+        {
+          id: 'epicrealism',
+          label: 'epiCRealism',
+          ready: false,
+          path: '',
+          sizeBytes: 0,
+          expectedBytes: 4_270_000_000,
+          supportsImg2Img: true,
+          description: '浏览器预览无法下载本地模型'
+        },
+        {
+          id: 'sd-turbo',
+          label: 'SD-Turbo',
+          ready: false,
+          path: '',
+          sizeBytes: 0,
+          expectedBytes: 2_470_000_000,
+          supportsImg2Img: false,
+          description: '浏览器预览无法下载本地模型'
+        },
+        {
+          id: 'sd-1.5-fp16',
+          label: 'SD 1.5 FP16',
+          ready: false,
+          path: '',
+          sizeBytes: 0,
+          expectedBytes: 2_200_000_000,
+          supportsImg2Img: true,
+          description: '浏览器预览无法下载本地模型'
+        }
+      ]
+    }),
+    aiDownloadLocalImageModel: unsupported('下载本地生图模型'),
+    onAiLocalImageModelDownloadProgress: noopUnsub,
+    aiTranslatePrompt: unsupported('中译英'),
 
     aiListConversations: async (module?: AiConversationModule) =>
       loadConversations()
@@ -137,12 +220,18 @@ export function installWanmeiBrowserMock(): void {
       const now = Date.now()
       const label =
         req.module === 'script'
-          ? '脚本会话'
-          : req.module === 'image'
-            ? '图片会话'
-            : req.module === 'video'
-              ? '视频会话'
-              : '配音会话'
+          ? '视频脚本'
+          : req.module === 'script_image'
+            ? '图片脚本'
+            : req.module === 'script_audio'
+              ? '音频脚本'
+              : req.module === 'chat'
+                ? '日常对话'
+                : req.module === 'image'
+                  ? '图片会话'
+                  : req.module === 'video'
+                    ? '视频会话'
+                    : '配音会话'
       const c: AiConversation = {
         id: crypto.randomUUID(),
         module: req.module,

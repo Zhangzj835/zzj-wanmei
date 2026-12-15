@@ -1,16 +1,22 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import {
   estimateAiCost,
   formatAiCostEstimate
 } from '../../../shared/ai-model-pricing'
 import {
+  DEFAULT_NEGATIVE_PROMPT,
   clampImageCount,
   pickImageSize,
-  resolveImageModelParams
+  resolveImageModelParams,
+  supportsNegativePrompt
 } from '../../../shared/ai-image-params'
 import type {
   AiConversationAttachment,
-  AiImageModelParams
+  AiImageModelParams,
+  LocalImageCatalogStatus,
+  LocalImageModelId,
+  LocalImageModelStatus
 } from '../../../shared/types'
 import { AiModelSelect } from '../components/AiModelSelect'
 import { ProgressBar } from '../components/ProgressBar'
@@ -28,6 +34,11 @@ import { useAiModels } from './ai/useAiModels'
 import '../styles/components.css'
 
 export function AiImageGenPage(): React.JSX.Element {
+  const location = useLocation()
+  const incoming =
+    (location.state as { prompt?: string; text?: string } | null)?.prompt ||
+    (location.state as { prompt?: string; text?: string } | null)?.text
+
   const {
     availableModels,
     selectedModelId,
@@ -57,8 +68,8 @@ export function AiImageGenPage(): React.JSX.Element {
     remove
   } = useAiConversations('image')
 
-  const [prompt, setPrompt] = useState('')
-  const [negativePrompt, setNegativePrompt] = useState('')
+  const [prompt, setPrompt] = useState(incoming || '')
+  const [negativePrompt, setNegativePrompt] = useState(DEFAULT_NEGATIVE_PROMPT)
   const [size, setSize] = useState(params.defaultSize)
   const [n, setN] = useState(params.n.default)
   const [seed, setSeed] = useState('')
@@ -77,6 +88,19 @@ export function AiImageGenPage(): React.JSX.Element {
   const [jobId, setJobId] = useState<string | null>(null)
   const [historyKey, setHistoryKey] = useState(0)
   const [message, setMessage] = useState<{ type: 'ok' | 'err'; text: string } | null>(null)
+  const [localCatalog, setLocalCatalog] = useState<LocalImageCatalogStatus | null>(null)
+  const [localDownloading, setLocalDownloading] = useState(false)
+  const [localDlPercent, setLocalDlPercent] = useState(0)
+  const [localDlMsg, setLocalDlMsg] = useState('')
+  const [translating, setTranslating] = useState(false)
+
+  const isLocalProvider = providerId === 'local'
+  const canTranslate = chatModels.hasAnyKey
+  const localModelId = (isLocalProvider ? model : '') as LocalImageModelId | ''
+  const localModelStatus: LocalImageModelStatus | undefined = localCatalog?.models.find(
+    (m) => m.id === localModelId
+  )
+  const localReady = Boolean(localModelStatus?.ready)
 
   useEffect(() => {
     setSize((prev) => pickImageSize(prev, params))
@@ -101,14 +125,89 @@ export function AiImageGenPage(): React.JSX.Element {
     const maxRefs = params.maxReferenceImages ?? 0
     setReferenceImagePaths((prev) => (maxRefs > 0 ? prev.slice(0, maxRefs) : []))
     if (!params.transparentBackground) setTransparentBackground(false)
+    // 支持反向词的模型：空值时填入系统默认
+    if (supportsNegativePrompt(params)) {
+      setNegativePrompt((prev) => (prev.trim() ? prev : DEFAULT_NEGATIVE_PROMPT))
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 仅随型号 params 变化重置
   }, [selectedModelId, params])
+
+  useEffect(() => {
+    if (incoming) setPrompt(incoming)
+  }, [incoming])
 
   useEffect(() => {
     void window.wanmeiAPI.getUserSettings().then((s) => {
       if (s.defaultOutputDir) setOutputDir(s.defaultOutputDir)
     })
   }, [])
+
+  useEffect(() => {
+    if (!isLocalProvider) return
+    void window.wanmeiAPI.aiLocalImageModelStatus().then(setLocalCatalog)
+  }, [isLocalProvider, localModelId])
+
+  useEffect(() => {
+    return window.wanmeiAPI.onAiLocalImageModelDownloadProgress((p) => {
+      if (localModelId && p.modelId !== localModelId) return
+      setLocalDlPercent(p.percent)
+      setLocalDlMsg(p.message)
+    })
+  }, [localModelId])
+
+  async function translatePrompt(): Promise<void> {
+    if (!prompt.trim()) {
+      setMessage({ type: 'err', text: '请先输入中文描述' })
+      return
+    }
+    if (!canTranslate) {
+      setMessage({
+        type: 'err',
+        text: '中译英需要 Chat API Key。请到设置配置通义 / DeepSeek / OpenAI 等。'
+      })
+      return
+    }
+    setTranslating(true)
+    setMessage(null)
+    try {
+      const result = await window.wanmeiAPI.aiTranslatePrompt({
+        text: prompt.trim(),
+        providerId: chatModels.providerId || undefined,
+        model: chatModels.model || undefined
+      })
+      setPrompt(result.text)
+      setMessage({ type: 'ok', text: '已译为英文提示词，可直接发送' })
+    } catch (err) {
+      setMessage({ type: 'err', text: err instanceof Error ? err.message : String(err) })
+    } finally {
+      setTranslating(false)
+    }
+  }
+
+  async function downloadLocalModel(force = false): Promise<void> {
+    if (!localModelId) return
+    setLocalDownloading(true)
+    setLocalDlPercent(0)
+    setLocalDlMsg('开始下载…')
+    setMessage(null)
+    try {
+      const status = await window.wanmeiAPI.aiDownloadLocalImageModel(localModelId, force)
+      setLocalCatalog(await window.wanmeiAPI.aiLocalImageModelStatus())
+      setMessage({
+        type: 'ok',
+        text: force
+          ? `${status.label} 已重新下载`
+          : `${status.label} 已就绪（${(status.sizeBytes / 1e9).toFixed(1)} GB）`
+      })
+    } catch (err) {
+      setMessage({ type: 'err', text: err instanceof Error ? err.message : String(err) })
+      setLocalCatalog(await window.wanmeiAPI.aiLocalImageModelStatus())
+    } finally {
+      setLocalDownloading(false)
+      setLocalDlPercent(0)
+      setLocalDlMsg('')
+    }
+  }
 
   const ensureConversation = useCallback(async () => {
     if (activeId && conversation) return conversation
@@ -118,6 +217,10 @@ export function AiImageGenPage(): React.JSX.Element {
   async function send(): Promise<void> {
     if (!providerId || !model || !prompt.trim()) {
       setMessage({ type: 'err', text: '请填写提示词并选择模型' })
+      return
+    }
+    if (isLocalProvider && !localReady) {
+      setMessage({ type: 'err', text: '请先下载本地模型后再生成' })
       return
     }
     setMessage(null)
@@ -236,7 +339,41 @@ export function AiImageGenPage(): React.JSX.Element {
       onCreate={() => void createNew()}
       onRename={askRename}
       onDelete={askDelete}
-      banner={<AiKeyGate hasAnyKey={hasAnyKey} />}
+      banner={
+        <>
+          <AiKeyGate
+            hasAnyKey={hasAnyKey}
+            hint={
+              <>
+                尚未配置云端 API Key。可到设置填写 Key，或直接选择「本地」模型并下载 ONNX 后离线生图。
+              </>
+            }
+          />
+          {isLocalProvider && !localReady ? (
+            <div className="status status--err" style={{ marginBottom: 12 }}>
+              <div style={{ marginBottom: 8 }}>
+                本地模型「{localModelStatus?.label || localModelId || '…'}」尚未下载（约{' '}
+                {((localModelStatus?.expectedBytes || 2e9) / 1e9).toFixed(1)} GB）。下载完成后即可发送生图。
+              </div>
+              <button
+                type="button"
+                className="btn btn--primary"
+                disabled={busy || localDownloading || !localModelId}
+                onClick={() => void downloadLocalModel(false)}
+              >
+                {localDownloading
+                  ? `下载中 ${localDlPercent}%…`
+                  : `下载 ${localModelStatus?.label || '模型'}`}
+              </button>
+              {localDownloading ? (
+                <div style={{ marginTop: 8 }}>
+                  <ProgressBar value={localDlPercent} label={localDlMsg || '下载模型…'} />
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+        </>
+      }
       composer={
         <AiComposerBox
           value={prompt}
@@ -247,6 +384,7 @@ export function AiImageGenPage(): React.JSX.Element {
               : '描述你想生成的画面…'
           }
           disabled={busy || !hasAnyKey}
+          submitDisabled={isLocalProvider && !localReady}
           onSubmit={() => void send()}
           moduleLabel="图片生成"
           modelChip={
@@ -313,6 +451,53 @@ export function AiImageGenPage(): React.JSX.Element {
                 description={selectedOption?.description}
                 features={selectedOption?.features}
               />
+              {isLocalProvider ? (
+                <div className="field" style={{ marginBottom: 12 }}>
+                  <label>本地模型</label>
+                  <div style={{ fontSize: 13, opacity: 0.85, marginBottom: 8 }}>
+                    {localModelStatus?.description ||
+                      '首次使用需下载公开 ONNX 权重到本机（支持国内镜像）。'}
+                    {localModelStatus?.path ? (
+                      <>
+                        <br />
+                        目录：{localModelStatus.path}
+                      </>
+                    ) : null}
+                  </div>
+                  {localReady ? (
+                    <div className="field__row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                      <span className="status status--ok" style={{ margin: 0 }}>
+                        已就绪
+                        {localModelStatus
+                          ? ` · ${(localModelStatus.sizeBytes / 1e9).toFixed(1)} GB`
+                          : ''}
+                      </span>
+                      <button
+                        type="button"
+                        className="btn btn--secondary"
+                        disabled={busy || localDownloading}
+                        onClick={() => void downloadLocalModel(true)}
+                      >
+                        重新下载
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn btn--primary"
+                      disabled={busy || localDownloading || !localModelId}
+                      onClick={() => void downloadLocalModel(false)}
+                    >
+                      {localDownloading
+                        ? `下载中 ${localDlPercent}%…`
+                        : `下载模型（约 ${((localModelStatus?.expectedBytes || 2e9) / 1e9).toFixed(1)} GB）`}
+                    </button>
+                  )}
+                  {localDownloading ? (
+                    <ProgressBar value={localDlPercent} label={localDlMsg || '下载模型…'} />
+                  ) : null}
+                </div>
+              ) : null}
               <AiImageParamFields
                 params={params}
                 busy={busy}
@@ -363,17 +548,38 @@ export function AiImageGenPage(): React.JSX.Element {
             ) : null
           }
           trailingActions={
-            busy && jobId ? (
+            <>
               <button
                 type="button"
-                className="btn btn--ghost"
-                onClick={() => void window.wanmeiAPI.aiCancelJob(jobId)}
+                className="ai-composer__param-chip"
+                title={
+                  canTranslate
+                    ? '将中文描述转为英文文生图提示词（本地 SD 推荐）'
+                    : '需要先在设置中配置 Chat API Key'
+                }
+                disabled={busy || translating || !prompt.trim()}
+                onClick={() => void translatePrompt()}
               >
-                取消
+                <span className="ai-composer__param-chip-text">
+                  {translating ? '翻译中…' : '中译英'}
+                </span>
               </button>
-            ) : null
+              {busy && jobId ? (
+                <button
+                  type="button"
+                  className="btn btn--ghost"
+                  onClick={() => void window.wanmeiAPI.aiCancelJob(jobId)}
+                >
+                  取消
+                </button>
+              ) : null}
+            </>
           }
-          footerHint="Ctrl/⌘ + Enter 发送 · 多轮将自动改写提示词"
+          footerHint={
+            isLocalProvider
+              ? '本地模型请用英文提示词 · 可点「中译英」· Ctrl/⌘ + Enter 发送'
+              : 'Ctrl/⌘ + Enter 发送 · 多轮将自动改写提示词'
+          }
           status={
             <>
               {busy ? <ProgressBar value={percent} label={statusMsg || '生成中…'} /> : null}

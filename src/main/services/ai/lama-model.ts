@@ -13,8 +13,8 @@ import { pipeline } from 'stream/promises'
 import http from 'http'
 import https from 'https'
 import type { IncomingMessage } from 'http'
-import { app } from 'electron'
 import type { LamaModelStatus } from '../../../shared/types'
+import { getModelsRootDir } from '../models-path'
 
 /** Carve / LaMa-ONNX fp32，固定 512×512，约 208MB */
 export const LAMA_MODEL_FILE = 'lama_fp32.onnx'
@@ -33,7 +33,8 @@ export const LAMA_MODEL_URLS = [
 export const LAMA_MODEL_URL = LAMA_MODEL_URLS[0]
 
 export function getLamaModelDir(): string {
-  const dir = join(app.getPath('userData'), 'models', 'lama')
+  // 与软件同目录 models/lama（非 AppData）
+  const dir = join(getModelsRootDir(), 'lama')
   if (!existsSync(dir)) mkdirSync(dir, { recursive: true })
   return dir
 }

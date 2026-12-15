@@ -315,8 +315,8 @@ export function AiDewatermarkPage(): React.JSX.Element {
                 </label>
               ) : null}
               <p className="field-hint">
-                AI 失败时可改用精细或快速模式。模型约 208MB，优先从国内镜像下载；失败时可手动放到用户目录
-                models/lama/（见文档）。
+                AI 失败时可改用精细或快速模式。模型约 208MB，优先从国内镜像下载；失败时可手动放到软件目录
+                models/lama/。
               </p>
             </div>
           ) : null}

@@ -170,12 +170,18 @@ function defaultTitle(module: AiConversationModule): string {
   })
   const label =
     module === 'script'
-      ? '脚本会话'
-      : module === 'image'
-        ? '图片会话'
-        : module === 'video'
-          ? '视频会话'
-          : '配音会话'
+      ? '视频脚本'
+      : module === 'script_image'
+        ? '图片脚本'
+        : module === 'script_audio'
+          ? '音频脚本'
+          : module === 'chat'
+            ? '日常对话'
+            : module === 'image'
+              ? '图片会话'
+              : module === 'video'
+                ? '视频会话'
+                : '配音会话'
   return `${label} ${stamp}`
 }
 

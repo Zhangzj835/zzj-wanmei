@@ -7,7 +7,10 @@ export function AiComposerBox(props: {
   value: string
   onChange: (v: string) => void
   placeholder?: string
+  /** 禁用输入框与「更多」等控件（忙碌 / 无 Key） */
   disabled?: boolean
+  /** 仅禁用发送（如本地模型未下载仍可先写提示词） */
+  submitDisabled?: boolean
   onSubmit: () => void
   /** 模块标签，如「配音生成」 */
   moduleLabel: string
@@ -36,6 +39,7 @@ export function AiComposerBox(props: {
     onChange,
     placeholder,
     disabled,
+    submitDisabled,
     onSubmit,
     moduleLabel,
     modelChip,
@@ -86,7 +90,7 @@ export function AiComposerBox(props: {
           onKeyDown={(e) => {
             if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
               e.preventDefault()
-              if (!disabled) onSubmit()
+              if (!disabled && !submitDisabled) onSubmit()
             }
           }}
         />
@@ -129,7 +133,7 @@ export function AiComposerBox(props: {
             <button
               type="button"
               className="btn btn--primary ai-composer__send"
-              disabled={disabled || !value.trim()}
+              disabled={disabled || submitDisabled || !value.trim()}
               onClick={onSubmit}
             >
               <span className="ai-composer__send-icon" aria-hidden>

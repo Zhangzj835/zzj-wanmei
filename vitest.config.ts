@@ -5,7 +5,8 @@ export default defineConfig({
     environment: 'node',
     include: [
       'src/main/services/ai/**/*.test.ts',
-      'src/main/services/workflow/**/*.test.ts'
+      'src/main/services/workflow/**/*.test.ts',
+      'src/shared/**/*.test.ts'
     ],
     testTimeout: 30_000
   }

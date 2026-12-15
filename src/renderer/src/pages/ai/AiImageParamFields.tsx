@@ -1,4 +1,7 @@
-import { resolveImageModelParams } from '../../../../shared/ai-image-params'
+import {
+  DEFAULT_NEGATIVE_PROMPT,
+  resolveImageModelParams
+} from '../../../../shared/ai-image-params'
 import type { AiImageModelParams } from '../../../../shared/types'
 import { baseName } from '../../utils/filePaths'
 
@@ -33,14 +36,32 @@ export function AiImageParamFields(props: AiImageParamFieldsProps): React.JSX.El
     <>
       {showNeg ? (
         <div className="field">
-          <label htmlFor="ai-img-neg">负面提示（可选）</label>
-          <input
+          <div className="field__row" style={{ alignItems: 'center', marginBottom: 6 }}>
+            <label htmlFor="ai-img-neg" style={{ marginBottom: 0 }}>
+              反向提示词
+            </label>
+            <button
+              type="button"
+              className="btn btn--ghost"
+              style={{ padding: '0 8px', minHeight: 28, fontSize: 12 }}
+              disabled={props.busy}
+              title="恢复系统默认反向提示词"
+              onClick={() => props.onNegativePromptChange(DEFAULT_NEGATIVE_PROMPT)}
+            >
+              恢复默认
+            </button>
+          </div>
+          <textarea
             id="ai-img-neg"
             value={props.negativePrompt}
             onChange={(e) => props.onNegativePromptChange(e.target.value)}
             disabled={props.busy}
-            placeholder="不希望出现的元素…"
+            rows={3}
+            placeholder="不希望出现的元素…（可点「恢复默认」填入系统预设）"
           />
+          <p className="field-hint" style={{ marginTop: 6 }}>
+            系统默认含 lowres、bad hands、watermark 等质量向负向词，可按需增删。
+          </p>
         </div>
       ) : null}
 

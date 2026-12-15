@@ -92,7 +92,10 @@ export default function App(): React.JSX.Element {
         <Route path="audio/cover" element={<AudioCoverPage />} />
         <Route path="audio/record" element={<AudioRecordPage />} />
         <Route path="ai" element={<Navigate to="/ai/script" replace />} />
-        <Route path="ai/script" element={<AiScriptPage />} />
+        <Route path="ai/script/image" element={<AiScriptPage kind="image" />} />
+        <Route path="ai/script/audio" element={<AiScriptPage kind="audio" />} />
+        <Route path="ai/script" element={<AiScriptPage kind="video" />} />
+        <Route path="ai/chat" element={<AiScriptPage kind="chat" />} />
         <Route path="ai/image" element={<AiImageGenPage />} />
         <Route path="ai/audio" element={<AiAudioGenPage />} />
         <Route path="ai/video" element={<AiVideoGenPage />} />

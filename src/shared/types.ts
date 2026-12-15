@@ -377,6 +377,30 @@ export type AiProviderId =
   | 'kling'
   | 'volcengine'
   | 'wanmei'
+  | 'local'
+
+/** 本地 ONNX 生图型号 */
+export type LocalImageModelId =
+  | 'sd-turbo'
+  | 'sd-1.5-fp16'
+  | 'realistic-vision-v6'
+  | 'epicrealism'
+
+export interface LocalImageModelStatus {
+  id: LocalImageModelId
+  label: string
+  ready: boolean
+  path: string
+  sizeBytes: number
+  expectedBytes: number
+  supportsImg2Img: boolean
+  /** 简要说明（体积 / 能力） */
+  description?: string
+}
+
+export interface LocalImageCatalogStatus {
+  models: LocalImageModelStatus[]
+}
 
 export type AiCapability = 'chat' | 'image' | 'audio' | 'video' | 'inpaint'
 
@@ -505,7 +529,14 @@ export interface AiChatResult {
 }
 
 /** 文案 / 图片 / 视频 / 配音会话模块（互不混聊） */
-export type AiConversationModule = 'script' | 'image' | 'video' | 'audio'
+export type AiConversationModule =
+  | 'script'
+  | 'script_image'
+  | 'script_audio'
+  | 'chat'
+  | 'image'
+  | 'video'
+  | 'audio'
 
 export interface AiConversationAttachment {
   kind: 'image' | 'video' | 'audio' | 'file'
@@ -588,7 +619,14 @@ export interface AiConversationTurnResult {
   jobId?: string
 }
 
+/** 视频脚本文案模板 */
 export type AiScriptTemplate = 'outline' | 'shotlist' | 'voiceover' | 'full'
+
+/** 图片脚本文案模板 */
+export type AiScriptImageTemplate = 'prompt' | 'caption' | 'series'
+
+/** 音频脚本文案模板 */
+export type AiScriptAudioTemplate = 'podcast' | 'radio' | 'tts'
 
 export interface AiScriptGenerateRequest {
   providerId: AiProviderId
@@ -605,6 +643,20 @@ export interface AiScriptGenerateResult {
   outputPath?: string
   model: string
   providerId: AiProviderId
+}
+
+/** 文生图提示词中译英（本地 SD 等英文 CLIP 模型） */
+export interface AiTranslatePromptRequest {
+  text: string
+  /** 缺省：选用已配置的首个 Chat 模型 */
+  providerId?: AiProviderId
+  model?: string
+}
+
+export interface AiTranslatePromptResult {
+  text: string
+  providerId: AiProviderId
+  model: string
 }
 
 export interface AiImageGenerateRequest {

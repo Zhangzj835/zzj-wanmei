@@ -13,6 +13,7 @@ import { createOpenAiCompatibleProvider } from './openai-compatible'
 import { dashscopeProvider } from './dashscope'
 import { klingProvider } from './kling'
 import { volcengineProvider } from './volcengine'
+import { localProvider } from './local'
 
 const OPENAI_DALLE3_PARAMS: AiImageModelParams = {
   sizes: [
@@ -134,7 +135,8 @@ const registry: Record<AiProviderId, AiProvider> = {
   siliconflow,
   kling: klingProvider,
   volcengine: volcengineProvider,
-  wanmei
+  wanmei,
+  local: localProvider
 }
 
 export function getProvider(id: AiProviderId): AiProvider {
@@ -181,12 +183,17 @@ export function listModelsForCapabilitySync(capability: AiCapability): AiModelOp
   return out
 }
 
-/** 账号代理模式下从后端拉取模型；否则返回本地厂商 catalog */
+function localModelsForCapability(capability: AiCapability): AiModelOption[] {
+  return listModelsForCapabilitySync(capability).filter((m) => m.providerId === 'local')
+}
+
+/** 账号代理模式下从后端拉取模型；否则返回本地厂商 catalog。本地 ONNX 始终并列可选。 */
 export async function listModelsForCapability(capability: AiCapability): Promise<AiModelOption[]> {
   const { resolveCredentialMode } = await import('../ai-router')
   const { getConfig, getSession } = await import('../../auth')
   const { fetchJson } = await import('../http')
   const session = getSession()
+  const localExtra = localModelsForCapability(capability)
   if (resolveCredentialMode(session) === 'preferAccount') {
     const apiBaseUrl = getConfig().apiBaseUrl?.trim()
     if (apiBaseUrl && session.accessToken) {
@@ -209,16 +216,19 @@ export async function listModelsForCapability(capability: AiCapability): Promise
           (m) => !m.capability || m.capability === capability
         )
         if (rows.length) {
-          return rows.map((m) => ({
-            id: `wanmei:${m.id}`,
-            label: m.label ? `万媒账号 · ${m.label}` : `万媒账号 · ${m.id}`,
-            providerId: 'wanmei' as AiProviderId,
-            capability,
-            pricing:
-              m.unitPrice != null && m.unitType
-                ? creditsPricing(m.unitPrice, m.unitType)
-                : creditsPricing(1, 'per_request')
-          }))
+          return [
+            ...rows.map((m) => ({
+              id: `wanmei:${m.id}`,
+              label: m.label ? `万媒账号 · ${m.label}` : `万媒账号 · ${m.id}`,
+              providerId: 'wanmei' as AiProviderId,
+              capability,
+              pricing:
+                m.unitPrice != null && m.unitType
+                  ? creditsPricing(m.unitPrice, m.unitType)
+                  : creditsPricing(1, 'per_request')
+            })),
+            ...localExtra
+          ]
         }
       } catch {
         /* fall through */
@@ -230,7 +240,8 @@ export async function listModelsForCapability(capability: AiCapability): Promise
         label: '万媒账号 · default',
         providerId: 'wanmei',
         capability
-      }
+      },
+      ...localExtra
     ]
   }
   return listModelsForCapabilitySync(capability)

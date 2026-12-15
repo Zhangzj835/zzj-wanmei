@@ -12,8 +12,13 @@ import type {
   AiDewatermarkRequest,
   AiDewatermarkResult,
   LamaModelStatus,
+  LocalImageCatalogStatus,
+  LocalImageModelId,
+  LocalImageModelStatus,
   AiImageGenerateRequest,
   AiImageGenerateResult,
+  AiTranslatePromptRequest,
+  AiTranslatePromptResult,
   AiJob,
   AiModelOption,
   AiPingResult,
@@ -439,6 +444,7 @@ export interface WanmeiAPI {
   aiCancelJob: (jobId: string) => Promise<boolean>
   aiGenerateScript: (req: AiScriptGenerateRequest) => Promise<AiScriptGenerateResult>
   aiGenerateImages: (req: AiImageGenerateRequest) => Promise<AiImageGenerateResult>
+  aiTranslatePrompt: (req: AiTranslatePromptRequest) => Promise<AiTranslatePromptResult>
   aiGenerateAudio: (req: AiAudioGenerateRequest) => Promise<AiAudioGenerateResult>
   aiGenerateVideo: (req: AiVideoGenerateRequest) => Promise<AiVideoGenerateResult>
   aiListConversations: (module?: AiConversationModule) => Promise<AiConversationSummary[]>
@@ -453,6 +459,14 @@ export interface WanmeiAPI {
   aiDownloadLamaModel: (force?: boolean) => Promise<LamaModelStatus>
   onAiLamaModelDownloadProgress: (
     callback: (p: { percent: number; message: string }) => void
+  ) => () => void
+  aiLocalImageModelStatus: () => Promise<LocalImageCatalogStatus>
+  aiDownloadLocalImageModel: (
+    modelId: LocalImageModelId,
+    force?: boolean
+  ) => Promise<LocalImageModelStatus>
+  onAiLocalImageModelDownloadProgress: (
+    callback: (p: { modelId: LocalImageModelId; percent: number; message: string }) => void
   ) => () => void
   onAiJobProgress: (callback: (job: AiJob) => void) => () => void
   workflowList: () => Promise<WfGraphSummary[]>
@@ -633,6 +647,7 @@ const api: WanmeiAPI = {
   aiCancelJob: (jobId) => ipcRenderer.invoke('ai:cancelJob', jobId),
   aiGenerateScript: (req) => ipcRenderer.invoke('ai:generateScript', req),
   aiGenerateImages: (req) => ipcRenderer.invoke('ai:generateImages', req),
+  aiTranslatePrompt: (req) => ipcRenderer.invoke('ai:translatePrompt', req),
   aiGenerateAudio: (req) => ipcRenderer.invoke('ai:generateAudio', req),
   aiGenerateVideo: (req) => ipcRenderer.invoke('ai:generateVideo', req),
   aiListConversations: (module) => ipcRenderer.invoke('ai:listConversations', module),
@@ -655,6 +670,19 @@ const api: WanmeiAPI = {
     }
     ipcRenderer.on('ai:lamaModelDownloadProgress', listener)
     return () => ipcRenderer.removeListener('ai:lamaModelDownloadProgress', listener)
+  },
+  aiLocalImageModelStatus: () => ipcRenderer.invoke('ai:localImageModelStatus'),
+  aiDownloadLocalImageModel: (modelId, force) =>
+    ipcRenderer.invoke('ai:downloadLocalImageModel', modelId, force),
+  onAiLocalImageModelDownloadProgress: (callback) => {
+    const listener = (
+      _event: IpcRendererEvent,
+      p: { modelId: LocalImageModelId; percent: number; message: string }
+    ): void => {
+      callback(p)
+    }
+    ipcRenderer.on('ai:localImageModelDownloadProgress', listener)
+    return () => ipcRenderer.removeListener('ai:localImageModelDownloadProgress', listener)
   },
   onAiJobProgress: (callback) => {
     const listener = (_event: IpcRendererEvent, job: AiJob): void => {

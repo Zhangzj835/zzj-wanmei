@@ -6,6 +6,13 @@ const FALLBACK_SIZES: AiImageSizeOption[] = [
   { id: '1024x1792', label: '1024×1792' }
 ]
 
+/**
+ * 文生图系统默认反向提示词（Stable Diffusion 常用质量向负向词）。
+ * 支持负面提示的模型在 UI 中预填；用户可改可清空。
+ */
+export const DEFAULT_NEGATIVE_PROMPT =
+  'lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer digits, cropped, worst quality, low quality, normal quality, jpeg artifacts, signature, watermark, username, blurry, deformed, disfigured, poorly drawn hands, poorly drawn face'
+
 /** 无 catalog params 时的兜底（兼容旧模型项 / 账号代理） */
 export const DEFAULT_AI_IMAGE_MODEL_PARAMS: AiImageModelParams = {
   sizes: FALLBACK_SIZES,
@@ -47,6 +54,11 @@ export function clampImageCount(n: number | undefined, params: AiImageModelParam
 export function pickImageSize(requested: string | undefined, params: AiImageModelParams): string {
   if (requested && params.sizes.some((s) => s.id === requested)) return requested
   return params.defaultSize
+}
+
+/** 当前模型是否展示/提交反向提示词 */
+export function supportsNegativePrompt(params?: AiImageModelParams | null): boolean {
+  return resolveImageModelParams(params).negativePrompt !== false
 }
 
 /** 合并单张与多张参考图字段，并按模型上限截断 */

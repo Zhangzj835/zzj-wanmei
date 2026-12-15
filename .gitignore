@@ -9,6 +9,8 @@ Thumbs.db
 scripts/check-dev-ports.mjs
 resources/ffmpeg/**
 !resources/ffmpeg/.gitkeep
+# Local ONNX models (downloaded at runtime; multi-GB)
+models/
 .env
 .env.*
 !.env.example

@@ -4,11 +4,11 @@ import type {
   AiAudioGenerateRequest,
   AiConversation,
   AiConversationMessage,
+  AiConversationModule,
   AiConversationTurnRequest,
   AiConversationTurnResult,
   AiImageGenerateRequest,
   AiProviderId,
-  AiScriptTemplate,
   AiVideoGenerateRequest
 } from '../../../shared/types'
 import { resolveRoute } from './ai-router'
@@ -29,14 +29,24 @@ import { generateImages } from './generate-image'
 import { generateVideo } from './generate-video'
 import { buildAiOutputPath, resolveAiOutputDir } from './paths'
 import { listModelsForCapabilitySync } from './providers'
-import { getScriptSystemPrompt } from './script'
+import {
+  asAudioScriptTemplate,
+  asImageScriptTemplate,
+  asVideoScriptTemplate,
+  copyJobMeta,
+  getCopySystemPrompt,
+  isCopyConversationModule
+} from './script'
 import { AiError } from './types'
 
-function asTemplate(value: unknown): AiScriptTemplate {
-  if (value === 'outline' || value === 'shotlist' || value === 'voiceover' || value === 'full') {
-    return value
-  }
-  return 'full'
+function resolveCopyTemplate(
+  module: AiConversationModule,
+  value: unknown
+): string | undefined {
+  if (module === 'chat') return undefined
+  if (module === 'script_image') return asImageScriptTemplate(value)
+  if (module === 'script_audio') return asAudioScriptTemplate(value)
+  return asVideoScriptTemplate(value)
 }
 
 function resolveRewriteModel(
@@ -141,31 +151,37 @@ function persistUserMessage(
   )
 }
 
-async function runScriptTurn(
+async function runCopyTurn(
   event: IpcMainInvokeEvent | null,
   req: AiConversationTurnRequest,
   conversation: AiConversation,
   userMessage: AiConversationMessage
 ): Promise<AiConversationTurnResult> {
-  const template = asTemplate(req.params?.template ?? conversation.settings?.template)
+  const module = req.module
+  const template = resolveCopyTemplate(module, req.params?.template ?? conversation.settings?.template)
   const durationSec =
-    typeof req.params?.durationSec === 'number'
-      ? req.params.durationSec
-      : typeof conversation.settings?.durationSec === 'number'
-        ? conversation.settings.durationSec
-        : undefined
+    module === 'script' || module === 'script_audio'
+      ? typeof req.params?.durationSec === 'number'
+        ? req.params.durationSec
+        : typeof conversation.settings?.durationSec === 'number'
+          ? conversation.settings.durationSec
+          : undefined
+      : undefined
   const style =
-    typeof req.params?.style === 'string'
-      ? req.params.style
-      : typeof conversation.settings?.style === 'string'
-        ? conversation.settings.style
-        : undefined
+    module !== 'chat'
+      ? typeof req.params?.style === 'string'
+        ? req.params.style
+        : typeof conversation.settings?.style === 'string'
+          ? conversation.settings.style
+          : undefined
+      : undefined
 
-  const systemPrompt = getScriptSystemPrompt(template)
+  const systemPrompt = getCopySystemPrompt(module, template)
+  const job = copyJobMeta(module)
   const isFirst = conversation.messages.filter((m) => m.role === 'user').length === 0
 
   let userContent = req.content.trim()
-  if (isFirst) {
+  if (isFirst && module !== 'chat') {
     const parts = [
       `选题：${userContent}`,
       durationSec ? `目标时长：约 ${durationSec} 秒` : '',
@@ -177,11 +193,12 @@ async function runScriptTurn(
     userContent = parts.join('\n')
   }
 
-  const convBeforeAssistant = persistUserMessage(conversation, req, userMessage, {
-    template,
-    durationSec,
-    style
-  })
+  const settingsPatch: Record<string, unknown> = {}
+  if (template !== undefined) settingsPatch.template = template
+  if (durationSec !== undefined) settingsPatch.durationSec = durationSec
+  if (style !== undefined) settingsPatch.style = style
+
+  const convBeforeAssistant = persistUserMessage(conversation, req, userMessage, settingsPatch)
 
   const chatMessages = conversationToChatMessages(
     { ...convBeforeAssistant, messages: convBeforeAssistant.messages.slice(0, -1) },
@@ -191,19 +208,23 @@ async function runScriptTurn(
 
   const { jobId, ...result } = await runAiJob({
     event,
-    tool: '/ai/script',
-    label: 'AI 脚本会话',
+    tool: job.tool,
+    label: job.label,
     providerId: req.providerId,
     input: {
       conversationId: conversation.id,
       ...req.params,
       topic: req.content,
       template,
+      module,
       providerId: req.providerId,
       model: req.model
     },
     work: async ({ signal, update }) => {
-      update({ percent: 15, message: '正在生成脚本…' })
+      update({
+        percent: 15,
+        message: module === 'chat' ? '正在回复…' : '正在生成文案…'
+      })
       const route = resolveRoute(req.providerId, 'chat', signal)
       if (!route.provider.chat) {
         throw new AiError('该厂商不支持对话能力', 'UNSUPPORTED')
@@ -217,11 +238,12 @@ async function runScriptTurn(
         route.ctx
       )
       update({ percent: 85, message: '整理输出…' })
-      const markdown = isFirst
-        ? `# ${req.content.trim()}\n\n${chat.text.trim()}\n`
-        : `${chat.text.trim()}\n`
+      const markdown =
+        isFirst && module !== 'chat'
+          ? `# ${req.content.trim()}\n\n${chat.text.trim()}\n`
+          : `${chat.text.trim()}\n`
       const dir = resolveAiOutputDir()
-      const outputPath = buildAiOutputPath(dir, 'ai_script', 'md')
+      const outputPath = buildAiOutputPath(dir, job.filePrefix, 'md')
       writeFileSync(outputPath, markdown, 'utf8')
       return {
         markdown,
@@ -528,8 +550,8 @@ export async function sendConversationTurn(
   })
 
   try {
-    if (req.module === 'script') {
-      return await runScriptTurn(event, req, conversation, userMessage)
+    if (isCopyConversationModule(req.module)) {
+      return await runCopyTurn(event, req, conversation, userMessage)
     }
     if (req.module === 'image') {
       return await runImageTurn(event, req, conversation, userMessage)

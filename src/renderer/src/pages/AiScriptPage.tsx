@@ -5,7 +5,12 @@ import {
   estimateTokensFromText,
   formatAiCostEstimate
 } from '../../../shared/ai-model-pricing'
-import type { AiScriptTemplate } from '../../../shared/types'
+import type {
+  AiConversationModule,
+  AiScriptAudioTemplate,
+  AiScriptImageTemplate,
+  AiScriptTemplate
+} from '../../../shared/types'
 import { AiModelSelect } from '../components/AiModelSelect'
 import { ProgressBar } from '../components/ProgressBar'
 import { AiComposerBox } from './ai/AiComposerBox'
@@ -18,15 +23,123 @@ import { useAiConversations } from './ai/useAiConversations'
 import { useAiModels } from './ai/useAiModels'
 import '../styles/components.css'
 
-const TEMPLATE_LABEL: Record<AiScriptTemplate, string> = {
+export type AiCopyPageKind = 'video' | 'image' | 'audio' | 'chat'
+
+const VIDEO_TEMPLATE_LABEL: Record<AiScriptTemplate, string> = {
   outline: '大纲',
   shotlist: '分镜表',
   voiceover: '口播稿',
   full: '全案'
 }
 
-export function AiScriptPage(): React.JSX.Element {
+const IMAGE_TEMPLATE_LABEL: Record<AiScriptImageTemplate, string> = {
+  prompt: '出图提示词',
+  caption: '配文',
+  series: '系列图文案'
+}
+
+const AUDIO_TEMPLATE_LABEL: Record<AiScriptAudioTemplate, string> = {
+  podcast: '播客大纲',
+  radio: '电台稿',
+  tts: 'TTS 口播'
+}
+
+const KIND_CONFIG: Record<
+  AiCopyPageKind,
+  {
+    module: AiConversationModule
+    title: string
+    description: string
+    moduleLabel: string
+    jobTool: string
+    historyTool: string
+    defaultTemplate?: string
+    showDuration: boolean
+    showStyle: boolean
+    showTemplate: boolean
+    handoff: 'audio' | 'image' | null
+    placeholderEmpty: string
+    placeholderFollow: string
+  }
+> = {
+  video: {
+    module: 'script',
+    title: '视频脚本',
+    description:
+      '会话式编写大纲、分镜或口播稿；同一会话内多轮修改会保留上下文。需配置 Chat API Key。',
+    moduleLabel: '脚本生成',
+    jobTool: '/ai/script',
+    historyTool: '/ai/script',
+    defaultTemplate: 'full',
+    showDuration: true,
+    showStyle: true,
+    showTemplate: true,
+    handoff: 'audio',
+    placeholderEmpty: '输入选题，例如：办公室久坐拉伸 60 秒教程',
+    placeholderFollow: '继续补充或修改，例如：改成更口语、加一句结尾 CTA…'
+  },
+  image: {
+    module: 'script_image',
+    title: '图片脚本',
+    description:
+      '会话式编写出图提示词、配文或系列图文案；可送出图到图片生成。需配置 Chat API Key。',
+    moduleLabel: '图片脚本',
+    jobTool: '/ai/script-image',
+    historyTool: '/ai/script-image',
+    defaultTemplate: 'prompt',
+    showDuration: false,
+    showStyle: true,
+    showTemplate: true,
+    handoff: 'image',
+    placeholderEmpty: '输入选题，例如：夏日冰饮产品主视觉',
+    placeholderFollow: '继续修改，例如：更明亮、加负向提示、改成竖版构图…'
+  },
+  audio: {
+    module: 'script_audio',
+    title: '音频脚本',
+    description:
+      '会话式编写播客大纲、电台稿或 TTS 口播分段；可送配音。需配置 Chat API Key。',
+    moduleLabel: '音频脚本',
+    jobTool: '/ai/script-audio',
+    historyTool: '/ai/script-audio',
+    defaultTemplate: 'tts',
+    showDuration: true,
+    showStyle: true,
+    showTemplate: true,
+    handoff: 'audio',
+    placeholderEmpty: '输入选题，例如：通勤减压播客第 3 期',
+    placeholderFollow: '继续修改，例如：缩短到 3 分钟、语气更轻松…'
+  },
+  chat: {
+    module: 'chat',
+    title: '日常对话',
+    description: '通用多轮对话；无固定脚本模板。需配置 Chat API Key。',
+    moduleLabel: '日常对话',
+    jobTool: '/ai/chat',
+    historyTool: '/ai/chat',
+    showDuration: false,
+    showStyle: false,
+    showTemplate: false,
+    handoff: null,
+    placeholderEmpty: '随便问问，或粘贴一段文字让我润色…',
+    placeholderFollow: '继续追问或补充要求…'
+  }
+}
+
+function templateLabelMap(
+  kind: AiCopyPageKind
+): Record<string, string> | null {
+  if (kind === 'video') return VIDEO_TEMPLATE_LABEL
+  if (kind === 'image') return IMAGE_TEMPLATE_LABEL
+  if (kind === 'audio') return AUDIO_TEMPLATE_LABEL
+  return null
+}
+
+export function AiScriptPage({ kind }: { kind: AiCopyPageKind }): React.JSX.Element {
   const navigate = useNavigate()
+  const cfg = KIND_CONFIG[kind]
+  const templateLabels = templateLabelMap(kind)
+
   const {
     availableModels,
     selectedModelId,
@@ -46,9 +159,9 @@ export function AiScriptPage(): React.JSX.Element {
     createNew,
     rename,
     remove
-  } = useAiConversations('script')
+  } = useAiConversations(cfg.module)
 
-  const [template, setTemplate] = useState<AiScriptTemplate>('full')
+  const [template, setTemplate] = useState(cfg.defaultTemplate || 'full')
   const [durationSec, setDurationSec] = useState(60)
   const [style, setStyle] = useState('')
   const [input, setInput] = useState('')
@@ -75,7 +188,7 @@ export function AiScriptPage(): React.JSX.Element {
     setPercent(0)
     setStatusMsg('开始处理')
     const unsub = window.wanmeiAPI.onAiJobProgress((job) => {
-      if (job.tool !== '/ai/script') return
+      if (job.tool !== cfg.jobTool) return
       setJobId(job.id)
       setPercent(job.percent)
       setStatusMsg(job.message || job.error || '')
@@ -83,24 +196,25 @@ export function AiScriptPage(): React.JSX.Element {
     try {
       void window.wanmeiAPI.setUserSettings({ aiDefaultModels: { chat: selectedModelId } })
       const conv = await ensureConversation()
+      const params: Record<string, unknown> = {}
+      if (cfg.showTemplate) params.template = template
+      if (cfg.showDuration) params.durationSec = durationSec
+      if (cfg.showStyle && style.trim()) params.style = style.trim()
+
       await window.wanmeiAPI.aiSendConversationTurn({
         conversationId: conv.id,
-        module: 'script',
+        module: cfg.module,
         providerId,
         model,
         content: input.trim(),
-        params: {
-          template,
-          durationSec,
-          style: style.trim() || undefined
-        }
+        params
       })
       setInput('')
       setParamsOpen(false)
       await reloadActive()
       await reloadList()
       setHistoryKey((k) => k + 1)
-      setMessage({ type: 'ok', text: '已生成' })
+      setMessage({ type: 'ok', text: kind === 'chat' ? '已回复' : '已生成' })
     } catch (err) {
       setMessage({ type: 'err', text: err instanceof Error ? err.message : String(err) })
       await reloadActive()
@@ -136,15 +250,18 @@ export function AiScriptPage(): React.JSX.Element {
     .map((sec) => ({ id: String(sec), label: `${sec}s` }))
   const costEstimate = useMemo(() => {
     const amount = estimateAiCost(selectedOption?.pricing, {
-      tokens: estimateTokensFromText(input || '选题')
+      tokens: estimateTokensFromText(input || (kind === 'chat' ? '你好' : '选题'))
     })
     return formatAiCostEstimate(amount, selectedOption?.pricing)
-  }, [selectedOption?.pricing, input])
+  }, [selectedOption?.pricing, input, kind])
+
+  const lastMarkdown = [...messages].reverse().find((m) => m.generation?.markdown)?.generation
+    ?.markdown
 
   return (
     <AiConversationLayout
-      title="视频脚本"
-      description="会话式编写大纲、分镜或口播稿；同一会话内多轮修改会保留上下文。需配置 Chat API Key。"
+      title={cfg.title}
+      description={cfg.description}
       summaries={summaries}
       activeId={activeId}
       onSelect={setActiveId}
@@ -156,17 +273,13 @@ export function AiScriptPage(): React.JSX.Element {
         <AiComposerBox
           value={input}
           onChange={setInput}
-          placeholder={
-            messages.length
-              ? '继续补充或修改，例如：改成更口语、加一句结尾 CTA…'
-              : '输入选题，例如：办公室久坐拉伸 60 秒教程'
-          }
+          placeholder={messages.length ? cfg.placeholderFollow : cfg.placeholderEmpty}
           disabled={busy || !hasAnyKey}
           onSubmit={() => void send()}
-          moduleLabel="脚本生成"
+          moduleLabel={cfg.moduleLabel}
           modelChip={
             <AiModelSelect
-              id="ai-script-model"
+              id={`ai-copy-${kind}-model`}
               value={selectedModelId}
               options={availableModels}
               disabled={busy}
@@ -175,45 +288,51 @@ export function AiScriptPage(): React.JSX.Element {
           }
           barChips={
             <>
-              <AiComposerChipSelect
-                id="ai-script-tpl-chip"
-                label={TEMPLATE_LABEL[template]}
-                title="模板"
-                value={template}
-                options={(Object.keys(TEMPLATE_LABEL) as AiScriptTemplate[]).map((id) => ({
-                  id,
-                  label: TEMPLATE_LABEL[id]
-                }))}
-                disabled={busy}
-                onChange={(id) => setTemplate(id as AiScriptTemplate)}
-              />
-              <AiComposerChipSelect
-                id="ai-script-dur-chip"
-                label={`${durationSec}s`}
-                title="目标时长"
-                value={String(durationSec)}
-                options={durationOptions}
-                disabled={busy}
-                onChange={(id) => setDurationSec(Number(id) || 60)}
-              />
+              {cfg.showTemplate && templateLabels ? (
+                <AiComposerChipSelect
+                  id={`ai-copy-${kind}-tpl-chip`}
+                  label={templateLabels[template] || template}
+                  title="模板"
+                  value={template}
+                  options={Object.keys(templateLabels).map((id) => ({
+                    id,
+                    label: templateLabels[id]
+                  }))}
+                  disabled={busy}
+                  onChange={setTemplate}
+                />
+              ) : null}
+              {cfg.showDuration ? (
+                <AiComposerChipSelect
+                  id={`ai-copy-${kind}-dur-chip`}
+                  label={`${durationSec}s`}
+                  title="目标时长"
+                  value={String(durationSec)}
+                  options={durationOptions}
+                  disabled={busy}
+                  onChange={(id) => setDurationSec(Number(id) || 60)}
+                />
+              ) : null}
             </>
           }
-          moreDot={Boolean(style.trim())}
+          moreDot={cfg.showStyle ? Boolean(style.trim()) : false}
           paramsOpen={paramsOpen}
-          onParamsOpenChange={setParamsOpen}
+          onParamsOpenChange={cfg.showStyle ? setParamsOpen : undefined}
           costEstimate={costEstimate}
           costEstimateTitle={selectedOption?.pricing?.note}
           paramsPanel={
-            <div className="field">
-              <label htmlFor="ai-script-style">风格（可选）</label>
-              <input
-                id="ai-script-style"
-                value={style}
-                onChange={(e) => setStyle(e.target.value)}
-                placeholder="轻松口语 / 专业科普…"
-                disabled={busy}
-              />
-            </div>
+            cfg.showStyle ? (
+              <div className="field">
+                <label htmlFor={`ai-copy-${kind}-style`}>风格（可选）</label>
+                <input
+                  id={`ai-copy-${kind}-style`}
+                  value={style}
+                  onChange={(e) => setStyle(e.target.value)}
+                  placeholder="轻松口语 / 专业科普…"
+                  disabled={busy}
+                />
+              </div>
+            ) : null
           }
           trailingActions={
             <>
@@ -226,18 +345,31 @@ export function AiScriptPage(): React.JSX.Element {
                   取消
                 </button>
               ) : null}
-              <button
-                type="button"
-                className="btn btn--secondary"
-                disabled={!messages.length}
-                onClick={() => {
-                  const last = [...messages].reverse().find((m) => m.generation?.markdown)
-                  const t = last?.generation?.markdown || ''
-                  if (t) void navigate('/ai/audio', { state: { text: t } })
-                }}
-              >
-                送配音
-              </button>
+              {cfg.handoff === 'audio' ? (
+                <button
+                  type="button"
+                  className="btn btn--secondary"
+                  disabled={!lastMarkdown}
+                  onClick={() => {
+                    if (lastMarkdown) void navigate('/ai/audio', { state: { text: lastMarkdown } })
+                  }}
+                >
+                  送配音
+                </button>
+              ) : null}
+              {cfg.handoff === 'image' ? (
+                <button
+                  type="button"
+                  className="btn btn--secondary"
+                  disabled={!lastMarkdown}
+                  onClick={() => {
+                    if (lastMarkdown)
+                      void navigate('/ai/image', { state: { prompt: lastMarkdown } })
+                  }}
+                >
+                  送出图
+                </button>
+              ) : null}
             </>
           }
           footerHint="Ctrl/⌘ + Enter 发送"
@@ -253,7 +385,7 @@ export function AiScriptPage(): React.JSX.Element {
           }
         />
       }
-      historyPanel={<AiHistoryPanel tool="/ai/script" refreshKey={historyKey} />}
+      historyPanel={<AiHistoryPanel tool={cfg.historyTool} refreshKey={historyKey} />}
     >
       <AiConversationMessages
         messages={messages}
